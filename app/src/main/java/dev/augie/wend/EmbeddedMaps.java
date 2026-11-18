@@ -23,8 +23,6 @@ import android.view.View;
 import android.widget.FrameLayout;
 import android.widget.LinearLayout;
 import android.widget.TextView;
-import java.util.concurrent.ExecutorService;
-import java.util.concurrent.Executors;
 import java.util.function.BooleanSupplier;
 
 /** Owns the Android 10 map display and its task transitions, without a root shell. */
@@ -51,8 +49,7 @@ final class EmbeddedMaps extends MapPanel {
     private static final String CLOSED = "Maps was closed. Tap Open Maps to bring it back.";
     /** Android files a crash as the app dies, up to this long before or after its task is reported closing. */
     private static final int CRASHED_BEFORE_MS = 5_000, CRASH_FILED_MS = 1_000;
-    private final ExecutorService cardReader = Executors.newSingleThreadExecutor();
-    private final MapsCardEdge mapsCard;
+    private final MapsGuidance.CardEdgeListener mapsCard = this::mapsCardMeasured;
     /** The row just below Maps' own card in its display while a window floats under Wend's card, else 0. */
     private int mapsCardBottom;
     /**
@@ -153,14 +150,13 @@ final class EmbeddedMaps extends MapPanel {
         this.resumesGuidance = resumesGuidance;
         transition = new MapTransition(context, this);
         floating = new LiveSurfaceWindow(context, BuildConfig.APPLICATION_ID + " live map", "WendMap");
-        mapsCard = new MapsCardEdge(cardReader, context.getResources().getDisplayMetrics().density,
-                this::topOfDisplay, this::mapsCardMeasured);
         turns = this::turnCardChanged;
         floating.turnCard(MapsGuidance.current());
         MapsGuidance.listen(turns);
         speeds = floating::speed;
         floating.speed(MapsGuidance.speed());
         MapsGuidance.listenSpeed(speeds);
+        MapsGuidance.listenCardEdge(mapsCard);
         context.getWindowManager().getDefaultDisplay().getRealSize(screen);
         setBackground(Ui.surface(context, Ui.PANEL, 10));
         status = new LinearLayout(context);
@@ -242,29 +238,14 @@ final class EmbeddedMaps extends MapPanel {
         // A tap taking the screen holds the window still and grows it from the crop it has.
         if (under == cropUnderTurnCard || takeover != null || !floating.active()) return;
         cropUnderTurnCard = under;
-        watchMapsCard();
+        mapsCardBottom = under ? MapsGuidance.cardBottom() : 0;
         floating.floatingSource(floatingCrop());
     }
 
-    /** Maps' own card is measured while a window floats with Wend's card: the window's map starts below it. */
-    private void watchMapsCard() {
-        if (floating.active() && cropUnderTurnCard) { mapsCard.start(); return; }
-        mapsCard.stop();
-        mapsCardBottom = 0;
-    }
-
-    private MapsCardEdge.Read topOfDisplay(int rows) throws ReflectiveOperationException {
-        // Only at rest: the window's map changes only there, and a read costs the compositor time
-        // that a window in motion needs.
-        if (activityView == null || !floating.resting()) return null;
-        ActivityViewSurface surface = new ActivityViewSurface(activityView, ActivityViewSurface.PreviewInput.FORWARDED);
-        Rect top = new Rect(0, 0, getWidth(), Math.min(rows, getHeight()));
-        return () -> surface.still(top);
-    }
-
+    /** Maps' own card moved or changed height: a window floating with Wend's card starts its map below it. */
     private void mapsCardMeasured(int bottom) {
         // A tap taking the screen holds the window still and grows it from the crop it has.
-        if (bottom == mapsCardBottom || takeover != null || !floating.active()) return;
+        if (!cropUnderTurnCard || bottom == mapsCardBottom || takeover != null || !floating.active()) return;
         mapsCardBottom = bottom;
         floating.floatingSource(floatingCrop());
     }
@@ -469,6 +450,7 @@ final class EmbeddedMaps extends MapPanel {
             // Before anything can hide Wend: its surface changes must not move this root.
             displayLifecycle.presentElsewhere();
             cropUnderTurnCard = MapsGuidance.current() != null;
+            mapsCardBottom = cropUnderTurnCard ? MapsGuidance.cardBottom() : 0;
             floating.openFloating(this, surface, new RectF(0, 0, getWidth(), getHeight()), floatingCrop(),
                     new Point(getWidth(), getHeight()), floatingPlacement(), corner, entry, listener,
                     this::floatingEnded);
@@ -480,7 +462,6 @@ final class EmbeddedMaps extends MapPanel {
             displayLifecycle.returnToHost();
             return false;
         }
-        watchMapsCard();
         return true;
     }
 
@@ -716,7 +697,7 @@ final class EmbeddedMaps extends MapPanel {
     }
 
     private void floatingEnded() {
-        watchMapsCard();
+        mapsCardBottom = 0;
         stopWatchingApps();
         if (displayLifecycle != null) displayLifecycle.returnToHost();
         if (hostActive) {
@@ -937,8 +918,7 @@ final class EmbeddedMaps extends MapPanel {
         taskRemovals.stop();
         MapsGuidance.stop(turns);
         MapsGuidance.stopSpeed(speeds);
-        mapsCard.stop();
-        cardReader.shutdownNow();
+        MapsGuidance.stopCardEdge(mapsCard);
         cancelPendingFloat();
         cancelTakeover();
         floating.release();

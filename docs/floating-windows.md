@@ -172,15 +172,16 @@ corner, default bottom right (the passenger side).
   follows the card: if guidance begins or ends while Maps floats, the map moves
   at once (`LiveSurfaceWindow.floatingSource`). Maps' own card is not always
   95 dp tall: it ends 143 px down with one road line, 188 px with two and 273 px
-  with lane arrows, a darker strip along its bottom. Maps tells no one, so while
-  a window floats with Wend's card and rests in its corner, `MapsCardEdge`
-  reads the top of Maps' display once a second (Android 10's layer capture, off
-  the main thread; never while the window moves, when its map cannot change and
-  the compositor has none to spare) and
-  finds where the card's flat color ends down two columns inside its sides; the
-  crop then starts 2 px below it, no lower than keeps Maps' trip sheet under
-  Wend's card (`FloatingMapCrop`). A display with no such card on both sides
-  keeps the usual crop. A road name too long for the
+  with lane arrows, a darker strip along its bottom. The Maps bridge module
+  reports where it ends (`TurnCardEdge`): it watches Maps' card
+  (`TurnCardContainerLayout`, a name Maps' code keeps) before each frame, takes
+  the part Maps itself measures and its `getApparentHeight()`, and reports the
+  row below it on Maps' display whenever that moves. While a window floats with
+  Wend's card the crop then starts 2 px below it, no lower than keeps Maps' trip
+  sheet under Wend's card (`FloatingMapCrop`); without a report it keeps the
+  usual crop. Until 2026-11-18 Wend read the top of Maps' display once a second
+  instead (`MapsCardEdge`, removed). Driven through Exit 551 again with the
+  report, no screenshot showed any of the lane arrows (`build/speed/drive2-sheet.png`). A road name too long for the
   window shrinks to no less than two thirds of its size before it is cut
   (`NavigationCard.fittedTextSize`). The card
   fades in as the window reaches its corner and moves with it when dragged.

@@ -8,13 +8,18 @@ import java.util.List;
 /**
  * Google Maps' guidance as the Maps bridge module reports it from Maps' own navigation state
  * ({@link MapsTrips}), and its next turn ({@link NavigationCard}) for a floating Maps window and
- * for agents, and what Maps' speed box shows ({@link RoadSpeed}). No notification is involved: without the module, Wend hears no guidance. Main thread,
+ * for agents, what Maps' speed box shows ({@link RoadSpeed}), and where Maps' own turn card ends. No notification is involved: without the module, Wend hears no guidance. Main thread,
  * where its listeners are called too.
  */
 final class MapsGuidance {
     interface Listener {
         /** @param card the next turn, or null while Maps guides nowhere */
         void changed(NavigationCard card);
+    }
+
+    interface CardEdgeListener {
+        /** @param bottom the row just below Maps' own turn card in its display, or 0 while it shows none */
+        void changed(int bottom);
     }
 
     interface SpeedListener {
@@ -25,6 +30,8 @@ final class MapsGuidance {
     private static final List<Listener> listeners = new ArrayList<>();
     private static final List<SpeedListener> speedListeners = new ArrayList<>();
     private static RoadSpeed speed;
+    private static final List<CardEdgeListener> cardEdgeListeners = new ArrayList<>();
+    private static int cardBottom;
     private static NavigationCard current;
     /** When guidance was last seen to end, in uptime ms, or null if it never was. */
     private static Long endedAt;
@@ -72,16 +79,29 @@ final class MapsGuidance {
         for (SpeedListener listener : new ArrayList<>(speedListeners)) listener.changed(reported);
     }
 
-    /** Maps' process is gone, and its guidance and speed box with it. */
+    /** @return the row just below Maps' own turn card in its display, or 0 if it shows none */
+    static int cardBottom() { return cardBottom; }
+
+    /** Maps' own turn card moved or changed height, as the Maps bridge module reports it. */
+    static void cardBottomReportedByMaps(int bottom) {
+        bottom = Math.max(0, bottom);
+        if (bottom == cardBottom) return;
+        cardBottom = bottom;
+        for (CardEdgeListener listener : new ArrayList<>(cardEdgeListeners)) listener.changed(bottom);
+    }
+
+    /** Maps' process is gone, and its guidance, card and speed box with it. */
     static void mapsGone() {
         if (current != null) publish(null);
         speedReportedByMaps(null);
+        cardBottomReportedByMaps(0);
     }
 
     /** As in a new process: no guidance, and no word from Maps yet. */
     static void forget() {
         shields = null;
         speed = null;
+        cardBottom = 0;
         current = null;
         endedAt = null;
         beganAt = null;
@@ -94,6 +114,10 @@ final class MapsGuidance {
     static void listenSpeed(SpeedListener listener) { speedListeners.add(listener); }
 
     static void stopSpeed(SpeedListener listener) { speedListeners.remove(listener); }
+
+    static void listenCardEdge(CardEdgeListener listener) { cardEdgeListeners.add(listener); }
+
+    static void stopCardEdge(CardEdgeListener listener) { cardEdgeListeners.remove(listener); }
 
     private static void publish(NavigationCard card) {
         // Shields of guidance that ended are no turn's of the next.

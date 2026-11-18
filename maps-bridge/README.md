@@ -30,6 +30,12 @@ Wend works without it, with the limits below.
   Maps keeps both in one holder and tells its view to bind again after every change; the module
   hooks that and reads the holder. Maps' speed setter is found by the two factors it converts
   meters a second with (3.6 and 2.2369363). Without it, floating Maps shows no speed limit.
+- **Where its turn card ends** (`TurnCardEdge`). Maps' own next-turn card grows with a second road
+  line, lane arrows or a "then" row; the module watches it before each frame Maps draws and calls
+  `card` on the same provider with `bottom`, the row just below it on Maps' display (0 while none
+  shows), whenever that moves. Floating Maps starts its map below it. The card's class
+  (`TurnCardContainerLayout`) and its parts' ids keep their names in Maps' code, so nothing is
+  searched for.
 - **Its road shields** (`ShieldReporter`). The route shields Maps' own turn card draws in the next
   turn's road ("CA-20 W WEST" with a "20" shield over "CA-20 W"), which its state has as text only:
   the card's line, where each shield lies in it, and each shield rendered as Maps draws it, by

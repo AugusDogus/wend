@@ -130,6 +130,21 @@ public class MapsTripsTest {
         MapsGuidance.forget();
     }
 
+    @Test public void whereMapsCardEndsReachesWend() {
+        Bundle card = new Bundle();
+        card.putInt("bottom", 273);
+        ShadowBinder.setCallingUid(OTHER_UID);
+        assertThrows(SecurityException.class, () -> trips.call("card", null, card));
+        ShadowBinder.setCallingUid(MAPS_UID);
+        trips.call("card", null, card);
+        shadowOf(Looper.getMainLooper()).idle();
+        assertEquals(273, MapsGuidance.cardBottom());
+        trips.call("card", null, new Bundle());
+        shadowOf(Looper.getMainLooper()).idle();
+        assertEquals("No card shows", 0, MapsGuidance.cardBottom());
+        MapsGuidance.forget();
+    }
+
     @Test public void nothingReportedIsNoTrip() {
         assertNull(MapsTrips.navigation(SystemClock.uptimeMillis(), MAPS));
         ShadowBinder.setCallingUid(MAPS_UID);

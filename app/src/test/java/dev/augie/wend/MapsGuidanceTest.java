@@ -64,6 +64,19 @@ public class MapsGuidanceTest {
         assertNull(heard.get(2));
     }
 
+    @Test public void cardEdgeListenersHearEachMoveOnceAndMapsGoing() {
+        java.util.List<Integer> heard = new java.util.ArrayList<>();
+        MapsGuidance.CardEdgeListener listener = heard::add;
+        MapsGuidance.listenCardEdge(listener);
+        MapsGuidance.cardBottomReportedByMaps(143);
+        MapsGuidance.cardBottomReportedByMaps(143);
+        MapsGuidance.cardBottomReportedByMaps(273);
+        MapsGuidance.mapsGone();
+        MapsGuidance.stopCardEdge(listener);
+        MapsGuidance.cardBottomReportedByMaps(188);
+        assertEquals(java.util.Arrays.asList(143, 273, 0), heard);
+    }
+
     @Test public void listenersHearEachTurnAndTheEnd() {
         java.util.List<NavigationCard> heard = new java.util.ArrayList<>();
         MapsGuidance.Listener listener = heard::add;

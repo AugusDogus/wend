@@ -30,7 +30,7 @@ import java.nio.file.Files;
  *     destination as result data, and the same extras.
  * </ul>
  *
- * It also carries {@link GuidanceState}'s, {@link MapsSpeed}'s, {@link ShieldReporter}'s and {@link TripStops}'s reports to Wend, off Maps' own threads.
+ * It also carries {@link GuidanceState}'s, {@link MapsSpeed}'s, {@link TurnCardEdge}'s, {@link ShieldReporter}'s and {@link TripStops}'s reports to Wend, off Maps' own threads.
  */
 final class TripReporter {
     static final String ASK = "dev.augie.wend.mapsbridge.TRIP";
@@ -56,6 +56,7 @@ final class TripReporter {
     private volatile GuidanceState guidance;
     private volatile MapsSpeed speed;
     private ShieldReporter shields;
+    private TurnCardEdge card;
 
     private TripReporter(Context maps) {
         this.maps = maps;
@@ -86,6 +87,10 @@ final class TripReporter {
         }, new IntentFilter(ASK), ASKERS, reporter.worker);
         reporter.observer.startWatching();
         reporter.shields = ShieldReporter.install(reporter);
+        try { reporter.card = TurnCardEdge.install(reporter, maps.getClassLoader()); }
+        catch (RuntimeException | LinkageError error) {
+            Log.w(MapsBridge.TAG, "Maps' turn card was not found in this Maps; Wend keeps floating Maps' usual crop", error);
+        }
         // A first search of a Maps build takes seconds; Maps guides on meanwhile, unreported.
         reporter.worker.post(() -> {
             try { reporter.guidance = GuidanceState.install(reporter, maps, maps.getApplicationInfo().sourceDir); }
@@ -156,6 +161,7 @@ final class TripReporter {
         if (guidance != null) guidance.again();
         if (speed != null) speed.again();
         if (shields != null) shields.again();
+        if (card != null) card.again();
         if (!asked.isOrderedBroadcast()) return;
         if (saved == null) { asked.setResultCode(0); return; }
         asked.setResult(1, saved.trip.destination, saved.extras());

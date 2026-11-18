@@ -211,6 +211,29 @@ public class EmbeddedMapsTest {
         }
     }
 
+    @Test public void theMapStartsBelowMapsOwnCardAsMapsReportsIt() throws Exception {
+        FakeTasks tasks = new FakeTasks(host);
+        EmbeddedMaps maps = readyMaps(tasks);
+        tasks.maps = new MapsTask.Task(7, panelDisplay(maps), 1);
+        maps.resume();
+        try {
+            MapsGuidance.reportedByMaps(GuidanceReports.guiding());
+            MapsGuidance.cardBottomReportedByMaps(250);
+            assertTrue(maps.floatAboveVideo(FloatingPlacement.Corner.BOTTOM_RIGHT, listener(),
+                    LiveSurfaceWindow.Entry.HELD_AT_CARD));
+            float density = host.getResources().getDisplayMetrics().density;
+            assertEquals("The card Maps reported before", FloatingMapCrop.of(833, 720, density, true, 250), floatingSource(maps));
+            MapsGuidance.cardBottomReportedByMaps(273);
+            assertEquals("Lane arrows", FloatingMapCrop.of(833, 720, density, true, 273), floatingSource(maps));
+            MapsGuidance.reportedByMaps(GuidanceReports.off());
+            MapsGuidance.cardBottomReportedByMaps(0);
+            assertEquals("No card", FloatingMapCrop.of(833, 720, density, false, 0), floatingSource(maps));
+        } finally {
+            MapsGuidance.forget();
+            maps.release();
+        }
+    }
+
     /**
      * Maps' process dies (killed, or out of memory) in its panel. Android 10 then destroys its task
      * and reports only that, with no onTaskRemovalStarted: the panel's display stayed empty and

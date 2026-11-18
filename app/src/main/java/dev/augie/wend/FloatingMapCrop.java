@@ -10,8 +10,8 @@ import android.graphics.RectF;
  * sheet the bottom 75 dp, and its side buttons the outer 77 dp, while the car stays centered.
  * Under the next-turn card ({@link NavigationCard}) the same portrait sits lower, so the car stays in
  * the part of the map the card leaves visible and the trip sheet's top goes under the card. Maps'
- * own card is taller with a second road line or lane arrows ({@link MapsCardEdge}); the portrait
- * then starts below it.
+ * own card is taller with a second road line or lane arrows; the portrait then starts below it,
+ * as the Maps bridge module reports it.
  */
 final class FloatingMapCrop {
     private static final int TOP_DP = 100, BOTTOM_DP = 80;
