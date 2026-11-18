@@ -48,6 +48,22 @@ public class MapsGuidanceTest {
         assertNotNull(MapsGuidance.current());
     }
 
+    @Test public void speedListenersHearEachChangeOnceAndMapsGoing() {
+        java.util.List<RoadSpeed> heard = new java.util.ArrayList<>();
+        MapsGuidance.SpeedListener listener = heard::add;
+        MapsGuidance.listenSpeed(listener);
+        RoadSpeed fiftyEight = RoadSpeed.from(RoadSpeedTest.reported(65, 58, false));
+        MapsGuidance.speedReportedByMaps(fiftyEight);
+        MapsGuidance.speedReportedByMaps(RoadSpeed.from(RoadSpeedTest.reported(65, 58, false)));
+        MapsGuidance.speedReportedByMaps(RoadSpeed.from(RoadSpeedTest.reported(65, 72, false)));
+        assertEquals(72, MapsGuidance.speed().speed);
+        MapsGuidance.mapsGone();
+        MapsGuidance.stopSpeed(listener);
+        MapsGuidance.speedReportedByMaps(fiftyEight);
+        assertEquals("The same speed twice is one change, and Maps going clears it", 3, heard.size());
+        assertNull(heard.get(2));
+    }
+
     @Test public void listenersHearEachTurnAndTheEnd() {
         java.util.List<NavigationCard> heard = new java.util.ArrayList<>();
         MapsGuidance.Listener listener = heard::add;

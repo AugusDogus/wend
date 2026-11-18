@@ -40,6 +40,7 @@ final class EmbeddedMaps extends MapPanel {
     /** Live Maps floating above the fullscreen video. Its display keeps the panel's size. */
     private final LiveSurfaceWindow floating;
     private final MapsGuidance.Listener turns;
+    private final MapsGuidance.SpeedListener speeds;
     /** Whether floating Maps' crop leaves room for the next-turn card; chosen as it starts floating. */
     private boolean cropUnderTurnCard;
     /**
@@ -157,6 +158,9 @@ final class EmbeddedMaps extends MapPanel {
         turns = this::turnCardChanged;
         floating.turnCard(MapsGuidance.current());
         MapsGuidance.listen(turns);
+        speeds = floating::speed;
+        floating.speed(MapsGuidance.speed());
+        MapsGuidance.listenSpeed(speeds);
         context.getWindowManager().getDefaultDisplay().getRealSize(screen);
         setBackground(Ui.surface(context, Ui.PANEL, 10));
         status = new LinearLayout(context);
@@ -932,6 +936,7 @@ final class EmbeddedMaps extends MapPanel {
     void release() {
         taskRemovals.stop();
         MapsGuidance.stop(turns);
+        MapsGuidance.stopSpeed(speeds);
         mapsCard.stop();
         cardReader.shutdownNow();
         cancelPendingFloat();

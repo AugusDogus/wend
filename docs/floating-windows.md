@@ -204,6 +204,16 @@ corner, default bottom right (the passenger side).
   hears no turn before it and goes by what it heard before it was cut off.
   Without guidance Maps does not float, as Maps' own PiP: it stays in its panel
   under the video. Guidance that ends while it floats leaves it floating, without a card.
+- **Speed.** The crop also leaves out Maps' speed box, so while the window has a
+  turn card Wend draws its own in the window's top left: the posted limit as a white sign with a
+  black border ("LIMIT", "65") over the car's speed on dark grey ("58", "mph"), in Maps' units,
+  scaled with the window (a 40 × 80 px badge 8 px in from the corner of the 290 px window at
+  240 dpi; `RoadSpeed`, drawn by `FloatingChrome`). Both come from Maps' own speed box, as the
+  Maps bridge module reports it (`MapsSpeed`), so the badge shows what Maps would. What Maps does
+  not know is left out: no sign on a road without a known limit, no speed without a good fix. It
+  looks the same over the limit as under it; red and amber were tried in mockups and turned
+  down. On a simulated drive on the emulator the sign went from 55 to 65 onto US-101 and the
+  speed followed each move (`build/speed/drive-sheet.png`).
 - **Enter.** Maps shrinks from its panel into its corner while the video expands
   from its card beneath it, both in the same 280 ms. For part of that neither
   covers the panel, which then shows empty in its own color: a color layer

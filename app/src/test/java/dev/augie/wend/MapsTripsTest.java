@@ -117,6 +117,19 @@ public class MapsTripsTest {
         MapsGuidance.forget();
     }
 
+    @Test public void mapsSpeedBoxReachesWend() {
+        ShadowBinder.setCallingUid(OTHER_UID);
+        assertThrows(SecurityException.class, () -> trips.call("speed", null, RoadSpeedTest.reported(65, 58, false)));
+        ShadowBinder.setCallingUid(MAPS_UID);
+        trips.call("speed", null, RoadSpeedTest.reported(65, 58, false));
+        shadowOf(Looper.getMainLooper()).idle();
+        assertEquals(58, MapsGuidance.speed().speed);
+        trips.call("speed", null, RoadSpeedTest.reported(-1, -1, false));
+        shadowOf(Looper.getMainLooper()).idle();
+        assertNull("Maps knows neither now", MapsGuidance.speed());
+        MapsGuidance.forget();
+    }
+
     @Test public void nothingReportedIsNoTrip() {
         assertNull(MapsTrips.navigation(SystemClock.uptimeMillis(), MAPS));
         ShadowBinder.setCallingUid(MAPS_UID);

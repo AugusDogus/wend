@@ -72,6 +72,7 @@ final class LiveSurfaceWindow {
     private final WindowManager windows;
     /** The next turn drawn across the bottom of a floating Maps window, or null. */
     private NavigationCard turnCard;
+    private RoadSpeed speed;
     private final Point screen = new Point();
     private final BroadcastReceiver home = new BroadcastReceiver() {
         @Override public void onReceive(Context context, Intent intent) {
@@ -189,11 +190,18 @@ final class LiveSurfaceWindow {
         if (running != null) running.overlay.turnCard(card);
     }
 
+    /** Draws what Maps' speed box shows in the window's top left while it has a turn card; null removes it. */
+    void speed(RoadSpeed now) {
+        speed = now;
+        if (running != null) running.overlay.speed(now);
+    }
+
     private void start(Running next, Runnable reached) {
         if (active()) return;
         if (windows == null || !next.card.isLaidOut()) { next.fallback.run(); return; }
         running = next;
         next.overlay.turnCard(turnCard);
+        next.overlay.speed(speed);
         next.reached = reached;
         try {
             WindowManager.LayoutParams params = new WindowManager.LayoutParams(screen.x, screen.y,

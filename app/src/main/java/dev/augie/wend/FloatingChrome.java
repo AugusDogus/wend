@@ -22,7 +22,7 @@ import java.util.Map;
 
 /**
  * Draws what a floating window's overlay shows above the live display: floating Maps' next-turn card
- * ({@link NavigationCard}), Android 10's PiP menu (a dim scrim with its controls) and, while the
+ * ({@link NavigationCard}) and speed badge ({@link RoadSpeed}), Android 10's PiP menu (a dim scrim with its controls) and, while the
  * window is dragged, the dismiss target at the bottom. The
  * display's surface sits below this view's window buffer, so these draw over it.
  */
@@ -65,6 +65,7 @@ final class FloatingChrome extends View {
     private final RectF cardShape = new RectF();
     private final Rect cardWindow = new Rect();
     private NavigationCard card;
+    private RoadSpeed speed;
     private Drawable arrow;
     private float cardRadius, cardAlpha;
 
@@ -98,6 +99,12 @@ final class FloatingChrome extends View {
         // Maps draws its arrows in one color; the card shows them white on its own color.
         if (arrow != null) arrow.setColorFilter(new PorterDuffColorFilter(Color.WHITE, PorterDuff.Mode.SRC_IN));
         invalidate();
+    }
+
+    /** What Maps' speed box shows, drawn in the window's top left while it has a turn card; null for nothing. */
+    void speed(RoadSpeed now) {
+        speed = now;
+        if (card != null) invalidate();
     }
 
     /**
@@ -181,7 +188,10 @@ final class FloatingChrome extends View {
             canvas.drawBitmap(still, stillSource, stillAt, stillPaint);
             canvas.restore();
         }
-        if (card != null && cardAlpha > 0 && !cardWindow.isEmpty()) drawTurnCard(canvas, card, cardAlpha);
+        if (card != null && cardAlpha > 0 && !cardWindow.isEmpty()) {
+            drawTurnCard(canvas, card, cardAlpha);
+            if (speed != null && !card.arrived) drawSpeed(canvas, speed, cardAlpha);
+        }
         float menu = menuAlpha;
         if (menu > 0 && !window.isEmpty()) {
             rounded.set(window);
@@ -268,6 +278,66 @@ final class FloatingChrome extends View {
             canvas.drawText(TextUtils.ellipsize(second, secondary, secondRoom, TextUtils.TruncateAt.END).toString(),
                     textLeft, secondLine, secondary);
         }
+    }
+
+    /** The speed badge's colors: the sign black on white, the speed white on Maps' dark grey. */
+    private static final int SIGN_INK = Color.BLACK, SPEED_FILL = 0xff202124;
+    private final RectF signAt = new RectF(), speedAt = new RectF(), badgeAt = new RectF(), signBorder = new RectF();
+    private final Path badgeClip = new Path();
+    private final Paint badgePaint = new Paint(Paint.ANTI_ALIAS_FLAG);
+    private final TextPaint badgeText = new TextPaint(Paint.ANTI_ALIAS_FLAG);
+
+    /**
+     * The speed limit as a sign, white with a black border, over the car's speed, white on dark
+     * grey, as one rounded badge. Its measures are those of a 290 px window
+     * ({@link RoadSpeed#badge}). It looks the same over the limit as under it.
+     */
+    private void drawSpeed(Canvas canvas, RoadSpeed now, float alpha) {
+        now.badge(cardWindow, signAt, speedAt);
+        float scale = cardWindow.width() / 290f;
+        badgeAt.set(signAt.isEmpty() ? speedAt : signAt);
+        if (!speedAt.isEmpty()) badgeAt.union(speedAt);
+        if (badgeAt.isEmpty()) return;
+        int opacity = Math.round(255 * alpha);
+        canvas.save();
+        badgeClip.reset();
+        badgeClip.addRoundRect(badgeAt, 7 * scale, 7 * scale, Path.Direction.CW);
+        canvas.clipPath(badgeClip);
+        badgeText.setTypeface(android.graphics.Typeface.DEFAULT_BOLD);
+        badgeText.setTextAlign(Paint.Align.CENTER);
+        if (!signAt.isEmpty()) {
+            badgePaint.setStyle(Paint.Style.FILL);
+            badgePaint.setColor(Color.WHITE);
+            badgePaint.setAlpha(opacity);
+            canvas.drawRect(signAt, badgePaint);
+            signBorder.set(signAt);
+            signBorder.inset(4 * scale, 4 * scale);
+            badgePaint.setStyle(Paint.Style.STROKE);
+            badgePaint.setStrokeWidth(2 * scale);
+            badgePaint.setColor(SIGN_INK);
+            badgePaint.setAlpha(opacity);
+            canvas.drawRoundRect(signBorder, 4 * scale, 4 * scale, badgePaint);
+            badgeText.setColor(SIGN_INK);
+            badgeText.setAlpha(opacity);
+            badgeText.setTextSize(6.5f * scale);
+            canvas.drawText("LIMIT", signAt.centerX(), signAt.top + 18 * scale, badgeText);
+            badgeText.setTextSize(19 * scale);
+            canvas.drawText(Integer.toString(now.limit), signAt.centerX(), signAt.top + 38 * scale, badgeText);
+        }
+        if (!speedAt.isEmpty()) {
+            badgePaint.setStyle(Paint.Style.FILL);
+            badgePaint.setColor(SPEED_FILL);
+            badgePaint.setAlpha(opacity);
+            canvas.drawRect(speedAt, badgePaint);
+            badgeText.setColor(Color.WHITE);
+            badgeText.setAlpha(opacity);
+            badgeText.setTextSize(17 * scale);
+            canvas.drawText(Integer.toString(now.speed), speedAt.centerX(), speedAt.top + 18 * scale, badgeText);
+            badgeText.setTypeface(Ui.medium());
+            badgeText.setTextSize(9 * scale);
+            canvas.drawText(now.units(), speedAt.centerX(), speedAt.top + 28 * scale, badgeText);
+        }
+        canvas.restore();
     }
 
     /** Maps draws its shields this tall for its card's text size (47 px for 39 px text). */

@@ -8,7 +8,7 @@ import java.util.List;
 /**
  * Google Maps' guidance as the Maps bridge module reports it from Maps' own navigation state
  * ({@link MapsTrips}), and its next turn ({@link NavigationCard}) for a floating Maps window and
- * for agents. No notification is involved: without the module, Wend hears no guidance. Main thread,
+ * for agents, and what Maps' speed box shows ({@link RoadSpeed}). No notification is involved: without the module, Wend hears no guidance. Main thread,
  * where its listeners are called too.
  */
 final class MapsGuidance {
@@ -17,7 +17,14 @@ final class MapsGuidance {
         void changed(NavigationCard card);
     }
 
+    interface SpeedListener {
+        /** @param speed what Maps' speed box shows, or null while it shows nothing Wend heard of */
+        void changed(RoadSpeed speed);
+    }
+
     private static final List<Listener> listeners = new ArrayList<>();
+    private static final List<SpeedListener> speedListeners = new ArrayList<>();
+    private static RoadSpeed speed;
     private static NavigationCard current;
     /** When guidance was last seen to end, in uptime ms, or null if it never was. */
     private static Long endedAt;
@@ -55,14 +62,26 @@ final class MapsGuidance {
         if (current != null && current.withShields(shields) != current) publish(current);
     }
 
-    /** Maps' process is gone, and its guidance with it. */
+    /** @return what Maps' speed box shows, or null if Maps reported nothing of it */
+    static RoadSpeed speed() { return speed; }
+
+    /** Maps' speed box changed, as the Maps bridge module reports it; null when Maps knows neither number. */
+    static void speedReportedByMaps(RoadSpeed reported) {
+        if (reported == null ? speed == null : reported.equals(speed)) return;
+        speed = reported;
+        for (SpeedListener listener : new ArrayList<>(speedListeners)) listener.changed(reported);
+    }
+
+    /** Maps' process is gone, and its guidance and speed box with it. */
     static void mapsGone() {
         if (current != null) publish(null);
+        speedReportedByMaps(null);
     }
 
     /** As in a new process: no guidance, and no word from Maps yet. */
     static void forget() {
         shields = null;
+        speed = null;
         current = null;
         endedAt = null;
         beganAt = null;
@@ -71,6 +90,10 @@ final class MapsGuidance {
     static void listen(Listener listener) { listeners.add(listener); }
 
     static void stop(Listener listener) { listeners.remove(listener); }
+
+    static void listenSpeed(SpeedListener listener) { speedListeners.add(listener); }
+
+    static void stopSpeed(SpeedListener listener) { speedListeners.remove(listener); }
 
     private static void publish(NavigationCard card) {
         // Shields of guidance that ended are no turn's of the next.
