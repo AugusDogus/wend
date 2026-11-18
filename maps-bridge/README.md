@@ -24,6 +24,12 @@ Wend works without it, with the limits below.
   only from this: floating Maps' next-turn and "Arrived" cards, resuming after Maps dies, and
   `trip_status` all depend on it. Where Maps itself does not know the distance to the turn (off
   the route), it reports none.
+- **Its speed box** (`MapsSpeed`). What Maps' own speed box beside its map shows: the posted
+  speed limit and the car's speed, in Maps' units (mph or km/h), by calling `speed` on the same
+  provider whenever either changes (`limit` and `speed`, -1 where Maps knows none, and `kmh`).
+  Maps keeps both in one holder and tells its view to bind again after every change; the module
+  hooks that and reads the holder. Maps' speed setter is found by the two factors it converts
+  meters a second with (3.6 and 2.2369363). Without it, floating Maps shows no speed limit.
 - **Its road shields** (`ShieldReporter`). The route shields Maps' own turn card draws in the next
   turn's road ("CA-20 W WEST" with a "20" shield over "CA-20 W"), which its state has as text only:
   the card's line, where each shield lies in it, and each shield rendered as Maps draws it, by

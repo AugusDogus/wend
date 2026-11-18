@@ -30,7 +30,7 @@ import java.nio.file.Files;
  *     destination as result data, and the same extras.
  * </ul>
  *
- * It also carries {@link GuidanceState}'s, {@link ShieldReporter}'s and {@link TripStops}'s reports to Wend, off Maps' own threads.
+ * It also carries {@link GuidanceState}'s, {@link MapsSpeed}'s, {@link ShieldReporter}'s and {@link TripStops}'s reports to Wend, off Maps' own threads.
  */
 final class TripReporter {
     static final String ASK = "dev.augie.wend.mapsbridge.TRIP";
@@ -54,6 +54,7 @@ final class TripReporter {
     private boolean failureLogged;
     private final Runnable report = this::report;
     private volatile GuidanceState guidance;
+    private volatile MapsSpeed speed;
     private ShieldReporter shields;
 
     private TripReporter(Context maps) {
@@ -90,6 +91,10 @@ final class TripReporter {
             try { reporter.guidance = GuidanceState.install(reporter, maps, maps.getApplicationInfo().sourceDir); }
             catch (ReflectiveOperationException | RuntimeException | LinkageError error) {
                 Log.w(MapsBridge.TAG, "Maps' navigation state was not found in this Maps; Wend hears no guidance from it", error);
+            }
+            try { reporter.speed = MapsSpeed.install(reporter, maps, maps.getApplicationInfo().sourceDir); }
+            catch (ReflectiveOperationException | RuntimeException | LinkageError error) {
+                Log.w(MapsBridge.TAG, "Maps' speed box was not found in this Maps; Wend shows no speed limit", error);
             }
         });
         TripStops.install(maps, reporter, navigation, why);
@@ -149,6 +154,7 @@ final class TripReporter {
         Saved saved = saved();
         if (saved != null) tellWend("trip", saved.trip.destination, saved.extras());
         if (guidance != null) guidance.again();
+        if (speed != null) speed.again();
         if (shields != null) shields.again();
         if (!asked.isOrderedBroadcast()) return;
         if (saved == null) { asked.setResultCode(0); return; }
