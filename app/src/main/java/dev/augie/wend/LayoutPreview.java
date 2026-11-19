@@ -145,7 +145,9 @@ final class LayoutPreview extends View {
         stroke.setStrokeWidth(unit);
         stroke.setColor(0x33FFFFFF);
         rect.set(unit / 2, unit / 2, SCREEN_W - unit / 2, SCREEN_H - unit / 2);
-        canvas.drawRoundRect(rect, 36, 36, stroke);
+        // The bezel's hairline follows the same corners, half a pixel in.
+        float edge = Math.max(0, corner - unit / 2);
+        canvas.drawPath(Squircle.path(rect, edge, edge, edge, edge, path), stroke);
         canvas.restore();
     }
 
