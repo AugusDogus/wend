@@ -58,7 +58,11 @@ the main one), finding each view by its resource name, which Maps keeps:
   28 − 12, concentric with the card's corners), with Maps' own capsule and the Lens chip removed;
 - the turn card (16 dp, 12 dp in), the speed box (16 dp, 12 dp from the card's side and the trip
   sheet) and the trip or route sheet (28 dp top corners) are drawn in Wend's glass in place of
-  Maps' fills and shadows; their contents stay Maps' own.
+  Maps' fills and shadows; their contents stay Maps' own. Maps setting a background again (the
+  compass does on each turn) is held like a visibility;
+- in navigation the compass becomes Wend's 48 dp glass button, its right edge 12 dp in, and
+  search along the route is hidden like the other map buttons; the route sheet's round buttons
+  take the fill Wend's buttons have on glass.
 
 When Maps moves to the main display (opened fullscreen), every view gets back what Maps last
 asked of it.

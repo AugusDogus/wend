@@ -36,6 +36,10 @@ final class PanelStyle implements Application.ActivityLifecycleCallbacks {
     private static final int SPACE_DP = 12, INNER_RADIUS_DP = 16, CARD_RADIUS_DP = 28;
     /** Wend's glass (#0B0D1E, with its hairline), opaque enough to read over the map. */
     private static final int GLASS = 0xF00B0D1E, GLASS_EDGE = 0x2EFFFFFF;
+    /** A secondary button's fill on glass, as on Wend's media card. */
+    private static final int ON_GLASS = 0x24FFFFFF;
+    /** Wend's round button, in dp. */
+    private static final int BUTTON_DP = 48;
 
     /** What a view looked like before it was styled, to put it back. */
     private static final class Before {
@@ -53,11 +57,18 @@ final class PanelStyle implements Application.ActivityLifecycleCallbacks {
             view.setTranslationX(translationX);
             view.setTranslationY(translationY);
             view.setElevation(elevation);
-            view.setBackground(background);
+            // The background Maps last asked for, if it asked while this one was held.
+            painted.remove(view);
+            Drawable last = asked.containsKey(view) ? asked.remove(view) : background;
+            applying = true;
+            view.setBackground(last);
+            applying = false;
         }
     }
 
     private final Map<View, Before> styled = new WeakHashMap<>();
+    /** Chips whose fill is recolored. */
+    private final java.util.Set<View> tinted = java.util.Collections.newSetFromMap(new WeakHashMap<>());
     /** Widths and margins changed, to put back. */
     private final Map<View, Integer> widths = new WeakHashMap<>();
     private final Map<View, int[]> insets = new WeakHashMap<>();
@@ -70,6 +81,11 @@ final class PanelStyle implements Application.ActivityLifecycleCallbacks {
      * and the view gets what Maps last asked when the styling ends.
      */
     private static final Map<View, Integer> hidden = new WeakHashMap<>(), wanted = new WeakHashMap<>();
+    /**
+     * The same for backgrounds: those painted here, held while the panel is styled (Maps sets some
+     * again often, as the compass on each turn), and the one Maps last asked for each.
+     */
+    private static final Map<View, Drawable> painted = new WeakHashMap<>(), asked = new WeakHashMap<>();
 
     static void install(Application maps) {
         de.robv.android.xposed.XposedHelpers.findAndHookMethod(View.class, "setVisibility", int.class,
@@ -82,10 +98,21 @@ final class PanelStyle implements Application.ActivityLifecycleCallbacks {
                         param.args[0] = held;
                     }
                 });
+        de.robv.android.xposed.XposedHelpers.findAndHookMethod(View.class, "setBackgroundDrawable", Drawable.class,
+                new de.robv.android.xposed.XC_MethodHook() {
+                    @Override protected void beforeHookedMethod(MethodHookParam param) {
+                        View view = (View) param.thisObject;
+                        if (applying || !painted.containsKey(view)) return;
+                        Drawable held = painted.get(view);
+                        if (param.args[0] == held) return;
+                        asked.put(view, (Drawable) param.args[0]);
+                        param.args[0] = held;
+                    }
+                });
         maps.registerActivityLifecycleCallbacks(new PanelStyle());
     }
 
-    /** Set while this class changes a visibility itself, which is not Maps asking. */
+    /** Set while this class changes a visibility or background itself, which is not Maps asking. */
     private static boolean applying;
 
     @Override public void onActivityResumed(Activity activity) {
@@ -130,6 +157,7 @@ final class PanelStyle implements Application.ActivityLifecycleCallbacks {
             hold(find(root, "search_omnibox_live_view_entry_layout"), View.GONE);
             styleSearch(root, space, density);
             styleNavigation(root, space, density);
+            styleRoundButtons(root, space, density);
             // The map buttons (layers, compass, directions, location) go: the card is the map alone.
             hide(root, "map_controls_container");
             hide(root, "on_map_secondary_action_button_container");
@@ -232,8 +260,7 @@ final class PanelStyle implements Application.ActivityLifecycleCallbacks {
         // glass's color, opaque, as the sheet's own fills under it are cleared.
         View footer = find(root, "footer_container");
         if (footer != null && footer.isShown() && !(footer.getBackground() instanceof Cover)) {
-            remember(footer);
-            footer.setBackground(new Cover());
+            paint(footer, new Cover());
         }
         // Its own fills go clear over the cover; it counts as the surface.
         if (footer != null && footer.isShown()) themeWide(footer, density, 0, 0, true);
@@ -293,13 +320,13 @@ final class PanelStyle implements Application.ActivityLifecycleCallbacks {
                 remember(view);
                 view.setElevation(0);
                 if (background instanceof android.graphics.drawable.RippleDrawable) {
-                    view.setBackground(new Press());
+                    paint(view, new Press());
                 } else if (!surface) {
                     surface = true;
                     if (filled) surfaceColor = color;
-                    view.setBackground(new Glass(top, bottom, density).replacing(surfaceColor));
+                    paint(view, new Glass(top, bottom, density).replacing(surfaceColor));
                 } else {
-                    view.setBackground(null);
+                    paint(view, null);
                 }
             }
             if (view instanceof ViewGroup) {
@@ -307,6 +334,111 @@ final class PanelStyle implements Application.ActivityLifecycleCallbacks {
                 for (int i = 0; i < parent.getChildCount(); i++) queue.add(parent.getChildAt(i));
             }
         }
+    }
+
+    /**
+     * Maps' round buttons in Wend's: the compass, over the map, becomes Wend's 48 dp glass button,
+     * its right edge 12 dp in from the card's like the turn card's (search along the route, whose
+     * circle is part of its picture, goes, as the other map buttons do); the round buttons on the
+     * route sheet (options, share, close) take the fill Wend's buttons have on glass.
+     */
+    private void styleRoundButtons(View root, int space, float density) {
+        View compass = find(root, "base_compass_button");
+        if (compass != null && compass.isShown()) round(root, compass, space, Math.round(BUTTON_DP * density), density);
+        hide(root, "nav_search_fab_button");
+        java.util.ArrayDeque<View> queue = new java.util.ArrayDeque<>();
+        queue.add(root);
+        while (!queue.isEmpty()) {
+            View view = queue.poll();
+            if (!view.isShown()) continue;
+            Drawable background = view.getBackground();
+            if ("com.google.android.material.chip.Chip".equals(view.getClass().getName()) && background != null
+                    && view.getWidth() > 0 && view.getWidth() == view.getHeight() && !tinted.contains(view)) {
+                recolorFill(view, background);
+            }
+            if (view instanceof ViewGroup) {
+                ViewGroup group = (ViewGroup) view;
+                for (int i = 0; i < group.getChildCount(); i++) queue.add(group.getChildAt(i));
+            }
+        }
+    }
+
+    /**
+     * Gives a round chip the fill Wend's buttons have on glass. A chip draws its fill and glyph in
+     * one drawable, its own way, and takes no tint; so its fill is read from a drawing of it (near
+     * its top, clear of the glyph), and the chip is drawn through a filter mapping that fill to
+     * Wend's and white, its glyph's color, to white.
+     */
+    private void recolorFill(View chip, Drawable background) {
+        int w = chip.getWidth(), h = chip.getHeight();
+        android.graphics.Bitmap drawn = android.graphics.Bitmap.createBitmap(w, h, android.graphics.Bitmap.Config.ARGB_8888);
+        background.draw(new Canvas(drawn));
+        int fill = drawn.getPixel(w / 2, h / 8);
+        drawn.recycle();
+        if (android.graphics.Color.alpha(fill) < 0xF0) return; // Not an opaque fill: leave it.
+        float share = android.graphics.Color.alpha(ON_GLASS) / 255f;
+        float[] matrix = new float[20];
+        int[] from = {android.graphics.Color.red(fill), android.graphics.Color.green(fill), android.graphics.Color.blue(fill)};
+        int[] glass = {android.graphics.Color.red(GLASS), android.graphics.Color.green(GLASS), android.graphics.Color.blue(GLASS)};
+        for (int c = 0; c < 3; c++) {
+            float to = glass[c] + (255 - glass[c]) * share;
+            float scale = from[c] >= 255 ? 1 : (255 - to) / (255 - from[c]);
+            matrix[c * 5 + c] = scale;
+            matrix[c * 5 + 4] = 255 - 255 * scale;
+        }
+        matrix[18] = 1;
+        Paint layer = new Paint();
+        layer.setColorFilter(new android.graphics.ColorMatrixColorFilter(matrix));
+        chip.setLayerType(View.LAYER_TYPE_HARDWARE, layer);
+        tinted.add(chip);
+    }
+
+    /** {@code button} in a glass circle, moved so the circle's right edge is 12 dp in. */
+    private void round(View root, View button, int space, int diameter, float density) {
+        View moved = button, surface = button;
+        if (surface.getWidth() == 0) return;
+        if (!(surface.getBackground() instanceof Round)) {
+            surface.setElevation(0);
+            paint(surface, new Round(diameter, density));
+        }
+        int[] at = new int[2], origin = new int[2];
+        surface.getLocationInWindow(at);
+        root.getLocationInWindow(origin);
+        float right = at[0] - origin[0] - moved.getTranslationX() + (surface.getWidth() + diameter) / 2f;
+        float shift = root.getWidth() - space - right;
+        remember(moved);
+        if (moved.getTranslationX() != shift) moved.setTranslationX(shift);
+    }
+
+    /** Wend's glass in a centered circle {@code diameter} pixels across. */
+    private static final class Round extends Drawable {
+        private final Paint fill = new Paint(Paint.ANTI_ALIAS_FLAG), edge = new Paint(Paint.ANTI_ALIAS_FLAG);
+        private final float diameter;
+
+        Round(float diameter, float density) {
+            this.diameter = diameter;
+            fill.setColor(GLASS);
+            edge.setStyle(Paint.Style.STROKE);
+            edge.setStrokeWidth(Math.max(1, density / 2));
+            edge.setColor(GLASS_EDGE);
+        }
+
+        @Override public void draw(Canvas canvas) {
+            Rect bounds = getBounds();
+            float radius = Math.min(diameter, Math.min(bounds.width(), bounds.height())) / 2;
+            canvas.drawCircle(bounds.exactCenterX(), bounds.exactCenterY(), radius, fill);
+            canvas.drawCircle(bounds.exactCenterX(), bounds.exactCenterY(), radius - edge.getStrokeWidth() / 2, edge);
+        }
+
+        @Override public void getOutline(Outline outline) {
+            Rect bounds = getBounds();
+            int r = Math.round(Math.min(diameter, Math.min(bounds.width(), bounds.height())) / 2);
+            outline.setOval(bounds.centerX() - r, bounds.centerY() - r, bounds.centerX() + r, bounds.centerY() + r);
+        }
+
+        @Override public void setAlpha(int alpha) { }
+        @Override public void setColorFilter(ColorFilter filter) { }
+        @Override public int getOpacity() { return PixelFormat.TRANSLUCENT; }
     }
 
     /** The glass's color, opaque, for what must hide what scrolls under it. */
@@ -369,6 +501,15 @@ final class PanelStyle implements Application.ActivityLifecycleCallbacks {
         }
     }
 
+    /** Gives {@code view} {@code background} (null for none), held until the styling ends. */
+    private void paint(View view, Drawable background) {
+        remember(view);
+        painted.put(view, background);
+        applying = true;
+        view.setBackground(background);
+        applying = false;
+    }
+
     private void remember(View view) {
         if (!styled.containsKey(view)) styled.put(view, new Before(view));
     }
@@ -399,6 +540,8 @@ final class PanelStyle implements Application.ActivityLifecycleCallbacks {
             }
         }
         insets.clear();
+        for (View chip : new java.util.ArrayList<>(tinted)) chip.setLayerType(View.LAYER_TYPE_NONE, null);
+        tinted.clear();
         if (styled.isEmpty()) return;
         for (Map.Entry<View, Before> entry : new WeakHashMap<>(styled).entrySet()) entry.getValue().restore(entry.getKey());
         styled.clear();
