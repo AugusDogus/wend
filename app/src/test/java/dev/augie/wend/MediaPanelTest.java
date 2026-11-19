@@ -36,7 +36,7 @@ import static org.junit.Assert.assertTrue;
 @RunWith(RobolectricTestRunner.class)
 @Config(sdk = 29)
 public class MediaPanelTest {
-    @Test public void pausedVideoCardRemainsWhileAnotherAppPlaysMusic() {
+    @Test public void pausedVideoCardStepsAsideWhileAnotherAppPlaysMusic() {
         try (ActivityController<Activity> host = Robolectric.buildActivity(Activity.class).setup()) {
             Activity activity = host.get();
             MediaSession music = new MediaSession(activity, "music");
@@ -54,7 +54,7 @@ public class MediaPanelTest {
             try {
                 panel.start();
                 assertEquals(BuildConfig.MUSIC_PACKAGE, panel.musicPackage());
-                assertEquals(View.VISIBLE, panel.getChildAt(0).getVisibility());
+                assertEquals("One thing at a time: the music", View.GONE, panel.getChildAt(0).getVisibility());
                 assertEquals(PlaybackState.STATE_PAUSED, videoController.getPlaybackState().getState());
             } finally {
                 panel.stop(); panel.release(); video.release(); music.release();

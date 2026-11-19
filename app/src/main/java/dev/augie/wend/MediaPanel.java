@@ -44,6 +44,8 @@ final class MediaPanel extends LinearLayout {
     private final Supplier<String> musicApp;
     private MediaController controller;
     private MediaController videoController;
+    /** Whether the selected video's card makes way for another app that plays. */
+    private boolean videoAside;
     private boolean started;
     private final MediaSessionSubscriptions subscriptions = new MediaSessionSubscriptions(handler, this::refresh);
     private final MediaSessionManager.OnActiveSessionsChangedListener sessionListener = this::select;
@@ -253,11 +255,13 @@ final class MediaPanel extends LinearLayout {
                 if (selected == null || candidate.getPackageName().equals(musicApp.get())) selected = candidate;
             }
         }
-        // Audio controls follow playback; a selected paused video keeps its card even
-        // when another app owns those controls.
+        // Audio controls follow playback. A paused video steps aside while another app plays, so
+        // the card shows one thing at a time; it is kept, and its card returns when that stops.
         if (playing != null) selected = playing;
         else if (selectedVideo != null) selected = selectedVideo;
         videoController = selectedVideo;
+        videoAside = selectedVideo != null && playing != null
+                && !playing.getSessionToken().equals(selectedVideo.getSessionToken());
         bind(selected);
     }
 
@@ -296,7 +300,7 @@ final class MediaPanel extends LinearLayout {
         MediaMetadata videoMetadata = videoController == null ? null : videoController.getMetadata();
         MediaDescription videoDescription = videoMetadata == null ? null : videoMetadata.getDescription();
         PlaybackState videoPlayback = videoController == null ? null : videoController.getPlaybackState();
-        VideoCardState videoState = VideoCardState.fromMedia(
+        VideoCardState videoState = videoAside ? VideoCardState.HIDDEN : VideoCardState.fromMedia(
                 videoController == null ? null : videoController.getPackageName(),
                 videoDescription == null ? null : videoDescription.getTitle(),
                 videoPlayback != null && videoPlayback.getState() == PlaybackState.STATE_PLAYING);
