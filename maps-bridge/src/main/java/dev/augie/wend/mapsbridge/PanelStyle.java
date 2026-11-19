@@ -40,17 +40,21 @@ final class PanelStyle implements Application.ActivityLifecycleCallbacks {
     private static final int ON_GLASS = 0x24FFFFFF;
     /** Wend's round button, in dp. */
     private static final int BUTTON_DP = 48;
+    /** Wend's hairline divider, and its sheets' grab handle (36 x 4 dp). */
+    private static final int DIVIDER = 0x17FFFFFF, HANDLE = 0x66FFFFFF, HANDLE_WIDTH_DP = 36, HANDLE_HEIGHT_DP = 4;
 
     /** What a view looked like before it was styled, to put it back. */
     private static final class Before {
         final float translationX, translationY, elevation;
         final Drawable background;
+        final int imageAlpha;
 
         Before(View view) {
             translationX = view.getTranslationX();
             translationY = view.getTranslationY();
             elevation = view.getElevation();
             background = view.getBackground();
+            imageAlpha = view instanceof android.widget.ImageView ? ((android.widget.ImageView) view).getImageAlpha() : -1;
         }
 
         void restore(View view) {
@@ -63,10 +67,13 @@ final class PanelStyle implements Application.ActivityLifecycleCallbacks {
             applying = true;
             view.setBackground(last);
             applying = false;
+            if (imageAlpha >= 0) ((android.widget.ImageView) view).setImageAlpha(imageAlpha);
         }
     }
 
     private final Map<View, Before> styled = new WeakHashMap<>();
+    /** Maps' drawn dividers recolored, with their color and thickness before. */
+    private final Map<View, int[]> recolored = new WeakHashMap<>();
     /** Chips whose fill is recolored. */
     private final java.util.Set<View> tinted = java.util.Collections.newSetFromMap(new WeakHashMap<>());
     /** Widths and margins changed, to put back. */
@@ -256,7 +263,8 @@ final class PanelStyle implements Application.ActivityLifecycleCallbacks {
         // The trip sheet's background is drawn by the slider around it.
         View slider = find(root, "custom_slider_container");
         if (slider != null && slider.getTranslationY() == 0) glassWide(slider, density, CARD_RADIUS_DP * density, 0);
-        if (slider != null && GuidanceState.guiding) fillRoundButtons(slider, density);
+        if (slider != null && GuidanceState.guiding) fillRoundButtons(root, slider, density);
+        if (slider != null && slider.getTranslationY() == 0) styleHandles(slider, density);
         // Planning a route, the footer with Start covers the route sheet's scrolling bottom: in the
         // glass's color, opaque, as the sheet's own fills under it are cleared.
         View footer = find(root, "footer_container");
@@ -315,8 +323,11 @@ final class PanelStyle implements Application.ActivityLifecycleCallbacks {
                 surfaceColor = ((Glass) background).replaced;
             } else if (background instanceof Press || background instanceof Cover || (filled && color >>> 24 == 0)) {
                 // Already themed, or clear.
-            } else if (filled && view.getHeight() <= hairline) {
-                // A divider.
+            } else if (background instanceof Hairline) {
+                // Already themed.
+            } else if (background != null && view.getHeight() <= hairline) {
+                // A divider: Wend's hairline, inset like Wend's.
+                paint(view, new Hairline(Math.round(SPACE_DP * density)));
             } else if (background != null) {
                 remember(view);
                 view.setElevation(0);
@@ -353,6 +364,14 @@ final class PanelStyle implements Application.ActivityLifecycleCallbacks {
             View view = queue.poll();
             if (!view.isShown()) continue;
             Drawable background = view.getBackground();
+            if ("com.google.android.material.divider.MaterialDivider".equals(view.getClass().getName()) && !recolored.containsKey(view)) {
+                // Its line is drawn, not a background; its own setters, which Maps keeps, take Wend's.
+                recolored.put(view, new int[]{
+                        (int) de.robv.android.xposed.XposedHelpers.callMethod(view, "getDividerColor"),
+                        (int) de.robv.android.xposed.XposedHelpers.callMethod(view, "getDividerThickness")});
+                de.robv.android.xposed.XposedHelpers.callMethod(view, "setDividerColor", DIVIDER);
+                de.robv.android.xposed.XposedHelpers.callMethod(view, "setDividerThickness", 1);
+            }
             if ("com.google.android.material.chip.Chip".equals(view.getClass().getName()) && background != null
                     && view.getWidth() > 0 && view.getWidth() == view.getHeight() && !tinted.contains(view)) {
                 recolorFill(view, background);
@@ -453,7 +472,7 @@ final class PanelStyle implements Application.ActivityLifecycleCallbacks {
      * Wend's buttons have on glass instead, at their own size and place (56 dp, as Wend's play
      * button, their outer edges already 12 dp in).
      */
-    private void fillRoundButtons(View sheet, float density) {
+    private void fillRoundButtons(View root, View sheet, float density) {
         int largest = Math.round(64 * density);
         java.util.ArrayDeque<View> queue = new java.util.ArrayDeque<>();
         queue.add(sheet);
@@ -464,12 +483,106 @@ final class PanelStyle implements Application.ActivityLifecycleCallbacks {
             if (side > 0 && side <= largest && side == view.getHeight()
                     && view.getBackground() instanceof android.graphics.drawable.GradientDrawable) {
                 paint(view, new Round(side, density, ON_GLASS, 0));
+                centerTripBar(root, view, density);
             }
             if (view instanceof ViewGroup) {
                 ViewGroup group = (ViewGroup) view;
                 for (int i = 0; i < group.getChildCount(); i++) queue.add(group.getChildAt(i));
             }
         }
+    }
+
+    /**
+     * Maps lays the trip bar's buttons and times out for a sheet that runs on below the screen, so
+     * in the card they sit low, 6 px over its bottom: all but the grab handle move to the middle
+     * of the bar's visible part.
+     */
+    private void centerTripBar(View root, View circle, float density) {
+        if (!(circle.getParent() instanceof View) || !(((View) circle.getParent()).getParent() instanceof ViewGroup)) return;
+        View holder = (View) circle.getParent();
+        ViewGroup bar = (ViewGroup) holder.getParent();
+        int[] at = new int[2], origin = new int[2];
+        root.getLocationInWindow(origin);
+        bar.getLocationInWindow(at);
+        float top = at[1] - origin[1] - bar.getTranslationY(), bottom = Math.min(top + bar.getHeight(), root.getHeight());
+        circle.getLocationInWindow(at);
+        float center = at[1] - origin[1] - holder.getTranslationY() + circle.getHeight() / 2f;
+        float shift = Math.round((top + bottom) / 2 - center);
+        int thin = Math.round(HANDLE_HEIGHT_DP * 2 * density);
+        for (int i = 0; i < bar.getChildCount(); i++) {
+            View child = bar.getChildAt(i);
+            if (child.getVisibility() != View.VISIBLE || child.getHeight() <= thin || child.getTranslationY() == shift) continue;
+            remember(child);
+            child.setTranslationY(shift);
+        }
+    }
+
+    /** The sheets' grab handles (short, thin bars near their tops) in Wend's. */
+    private void styleHandles(View sheet, float density) {
+        int[] at = new int[2], origin = new int[2];
+        sheet.getLocationInWindow(origin);
+        java.util.ArrayDeque<View> queue = new java.util.ArrayDeque<>();
+        queue.add(sheet);
+        while (!queue.isEmpty()) {
+            View view = queue.poll();
+            if (!view.isShown()) continue;
+            int w = view.getWidth(), h = view.getHeight();
+            if (h >= 2 * density && h <= 6 * density && w >= 16 * density && w <= 48 * density
+                    && !(view.getBackground() instanceof Handle)) {
+                view.getLocationInWindow(at);
+                if (at[0] - origin[0] > sheet.getWidth() / 3 && at[0] - origin[0] + w < sheet.getWidth() * 2 / 3) {
+                    remember(view);
+                    if (view instanceof android.widget.ImageView) ((android.widget.ImageView) view).setImageAlpha(0);
+                    paint(view, new Handle(density));
+                }
+            }
+            if (view instanceof ViewGroup) {
+                ViewGroup group = (ViewGroup) view;
+                for (int i = 0; i < group.getChildCount(); i++) queue.add(group.getChildAt(i));
+            }
+        }
+    }
+
+    /** Wend's grab handle, centered in its bounds. */
+    private static final class Handle extends Drawable {
+        private final Paint fill = new Paint(Paint.ANTI_ALIAS_FLAG);
+        private final float width, height;
+
+        Handle(float density) {
+            fill.setColor(HANDLE);
+            width = HANDLE_WIDTH_DP * density;
+            height = HANDLE_HEIGHT_DP * density;
+        }
+
+        @Override public void draw(Canvas canvas) {
+            Rect b = getBounds();
+            float x = b.exactCenterX(), y = b.exactCenterY();
+            canvas.drawRoundRect(x - width / 2, y - height / 2, x + width / 2, y + height / 2, height / 2, height / 2, fill);
+        }
+
+        @Override public void setAlpha(int alpha) { }
+        @Override public void setColorFilter(ColorFilter filter) { }
+        @Override public int getOpacity() { return PixelFormat.TRANSLUCENT; }
+    }
+
+    /** Wend's divider: a one pixel line along the top, {@code inset} pixels in from each side. */
+    private static final class Hairline extends Drawable {
+        private final Paint line = new Paint();
+        private final int inset;
+
+        Hairline(int inset) {
+            this.inset = inset;
+            line.setColor(DIVIDER);
+        }
+
+        @Override public void draw(Canvas canvas) {
+            Rect b = getBounds();
+            canvas.drawRect(b.left + inset, b.top, b.right - inset, b.top + 1, line);
+        }
+
+        @Override public void setAlpha(int alpha) { }
+        @Override public void setColorFilter(ColorFilter filter) { }
+        @Override public int getOpacity() { return PixelFormat.TRANSLUCENT; }
     }
 
     /** A press ripple with no fill of its own, over the glass. */
@@ -567,6 +680,11 @@ final class PanelStyle implements Application.ActivityLifecycleCallbacks {
         }
         insets.clear();
         for (View chip : new java.util.ArrayList<>(tinted)) chip.setLayerType(View.LAYER_TYPE_NONE, null);
+        for (Map.Entry<View, int[]> entry : new WeakHashMap<>(recolored).entrySet()) {
+            de.robv.android.xposed.XposedHelpers.callMethod(entry.getKey(), "setDividerColor", entry.getValue()[0]);
+            de.robv.android.xposed.XposedHelpers.callMethod(entry.getKey(), "setDividerThickness", entry.getValue()[1]);
+        }
+        recolored.clear();
         tinted.clear();
         if (styled.isEmpty()) return;
         for (Map.Entry<View, Before> entry : new WeakHashMap<>(styled).entrySet()) entry.getValue().restore(entry.getKey());
@@ -609,7 +727,17 @@ final class PanelStyle implements Application.ActivityLifecycleCallbacks {
 
         @Override public void draw(Canvas canvas) {
             canvas.drawPath(path, fill);
+            if (bottom > 0 || top == 0) {
+                canvas.drawPath(path, edge);
+                return;
+            }
+            // A sheet, against the card's sides and bottom: its hairline runs along its top and
+            // ends where its corners meet its sides, as Wend's sheets' do.
+            Rect b = getBounds();
+            canvas.save();
+            canvas.clipRect(b.left, b.top, b.right, b.top + top * 1.6f);
             canvas.drawPath(path, edge);
+            canvas.restore();
         }
 
         @Override public void getOutline(Outline outline) { outline.setRoundRect(getBounds(), Math.max(top, bottom)); }
