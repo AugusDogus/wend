@@ -32,8 +32,8 @@ import java.util.Map;
  *
  * <p>Views that must look like the background where they cover another surface (the corners over
  * Maps' panel, {@link MapCornerMask}) ask for its pixels there ({@link #probe}): each frame copies
- * those few pixels, and the view draws them scaled as this view does. Glass cards ask for them
- * frosted ({@link #frost}): blurred here, on this view's thread, with the pixels around them.
+ * those few pixels, and the view draws them scaled as this view does. Glass cards are frosted here
+ * ({@link #frost}): the background is drawn blurred within their shapes ({@link FrostPass}).
  */
 final class MovingBackground extends TextureView implements TextureView.SurfaceTextureListener {
     interface Watcher {
@@ -42,11 +42,6 @@ final class MovingBackground extends TextureView implements TextureView.SurfaceT
     }
 
     static final int FPS = 30, SCALE = 4;
-    /**
-     * A frost's blur, in buffer pixels a pass (of {@link Blur}'s three): about 23 dp of softness at
-     * {@link #SCALE}, and how far around a frosted area the blur reads.
-     */
-    static final int FROST = 8, FROST_REACH = 3 * FROST;
 
     /** Pixels of one probe, with where they belong in this view's pixels and the frame they are from. */
     static final class Pixels {
@@ -67,8 +62,8 @@ final class MovingBackground extends TextureView implements TextureView.SurfaceT
 
     private final Handler main = new Handler(Looper.getMainLooper());
     private final Map<Watcher, Rect> probes = new HashMap<>();
-    /** The probes whose pixels come blurred. */
-    private final java.util.Set<Watcher> frosted = new java.util.HashSet<>();
+    /** The frosted shapes, in this view's pixels, by who asked. */
+    private final Map<Object, android.graphics.Path> frosted = new HashMap<>();
     private final Map<Watcher, java.util.ArrayDeque<Pixels>> probed = new HashMap<>();
     private Renderer renderer;
     private boolean active;
@@ -88,24 +83,40 @@ final class MovingBackground extends TextureView implements TextureView.SurfaceT
      * Copies the background's pixels under {@code area} (this view's pixels) for {@code watcher}
      * with each frame, from now on; an empty area stops it.
      */
-    void probe(Watcher watcher, Rect area) { probe(watcher, area, false); }
-
-    /** As {@link #probe}, with the pixels blurred, as under frosted glass. */
-    void frost(Watcher watcher, Rect area) { probe(watcher, area, true); }
-
-    private void probe(Watcher watcher, Rect area, boolean blurred) {
+    void probe(Watcher watcher, Rect area) {
         Rect was = probes.get(watcher);
         if (area.isEmpty()) {
-            frosted.remove(watcher);
             if (probes.remove(watcher) != null) probed.remove(watcher);
-        } else if (!area.equals(was) || frosted.contains(watcher) != blurred) {
+        } else if (!area.equals(was)) {
             probes.put(watcher, new Rect(area));
-            if (blurred) frosted.add(watcher);
-            else frosted.remove(watcher);
         } else {
             return;
         }
-        if (renderer != null) renderer.probes(bufferProbes(), new java.util.HashSet<>(frosted));
+        if (renderer != null) renderer.probes(bufferProbes());
+    }
+
+    /**
+     * Draws the background frosted within {@code shape} (this view's pixels) for {@code owner}, in
+     * place of its previous shape; null stops it.
+     */
+    void frost(Object owner, android.graphics.Path shape) {
+        if (shape == null) {
+            if (frosted.remove(owner) == null) return;
+        } else {
+            frosted.put(owner, new android.graphics.Path(shape));
+        }
+        if (renderer != null) renderer.frost(mask());
+    }
+
+    /** The frosted shapes at the buffer's size, white where frosted; null with none. */
+    private Bitmap mask() {
+        if (frosted.isEmpty() || getWidth() == 0) return null;
+        Bitmap mask = Bitmap.createBitmap(scaled(getWidth()), scaled(getHeight()), Bitmap.Config.ALPHA_8);
+        android.graphics.Canvas canvas = new android.graphics.Canvas(mask);
+        canvas.scale(mask.getWidth() / (float) getWidth(), mask.getHeight() / (float) getHeight());
+        android.graphics.Paint fill = new android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG);
+        for (android.graphics.Path shape : frosted.values()) canvas.drawPath(shape, fill);
+        return mask;
     }
 
     /**
@@ -128,13 +139,17 @@ final class MovingBackground extends TextureView implements TextureView.SurfaceT
     @Override public void onSurfaceTextureAvailable(SurfaceTexture texture, int width, int height) {
         texture.setDefaultBufferSize(scaled(width), scaled(height));
         renderer = new Renderer(texture, width, height, this::delivered);
-        renderer.probes(bufferProbes(), new java.util.HashSet<>(frosted));
+        renderer.probes(bufferProbes());
+        renderer.frost(mask());
         renderer.active(active);
     }
 
     @Override public void onSurfaceTextureSizeChanged(SurfaceTexture texture, int width, int height) {
         texture.setDefaultBufferSize(scaled(width), scaled(height));
-        if (renderer != null) renderer.resize(width, height);
+        if (renderer != null) {
+            renderer.resize(width, height);
+            renderer.frost(mask());
+        }
     }
 
     @Override public boolean onSurfaceTextureDestroyed(SurfaceTexture texture) {
@@ -203,7 +218,7 @@ final class MovingBackground extends TextureView implements TextureView.SurfaceT
         private EGLContext context = EGL14.EGL_NO_CONTEXT;
         private EGLSurface surface = EGL14.EGL_NO_SURFACE;
         private Map<Watcher, Rect> probes = new HashMap<>();
-        private java.util.Set<Watcher> frosted = new java.util.HashSet<>();
+        private final FrostPass frost = new FrostPass();
         /** The view's size, which NEAT lays its picture out for, and the buffer's, a quarter of it. */
         private int viewWidth, viewHeight, width, height;
         private boolean active, scheduled, failed, ready;
@@ -229,10 +244,16 @@ final class MovingBackground extends TextureView implements TextureView.SurfaceT
             });
         }
 
-        void probes(Map<Watcher, Rect> now, java.util.Set<Watcher> blurred) {
+        void frost(Bitmap mask) {
+            handler.post(() -> {
+                frost.mask(mask);
+                if (!active) draw();
+            });
+        }
+
+        void probes(Map<Watcher, Rect> now) {
             handler.post(() -> {
                 probes = now;
-                frosted = blurred;
                 if (!active) draw();
             });
         }
@@ -256,7 +277,10 @@ final class MovingBackground extends TextureView implements TextureView.SurfaceT
                 active = false;
                 Choreographer.getInstance().removeFrameCallback(this);
                 if (display != EGL14.EGL_NO_DISPLAY) {
-                    if (ready) scene.release();
+                    if (ready) {
+                        scene.release();
+                        frost.release();
+                    }
                     EGL14.eglMakeCurrent(display, EGL14.EGL_NO_SURFACE, EGL14.EGL_NO_SURFACE, EGL14.EGL_NO_CONTEXT);
                     if (surface != EGL14.EGL_NO_SURFACE) EGL14.eglDestroySurface(display, surface);
                     if (context != EGL14.EGL_NO_CONTEXT) EGL14.eglDestroyContext(display, context);
@@ -306,6 +330,7 @@ final class MovingBackground extends TextureView implements TextureView.SurfaceT
                     throw new IllegalStateException("EGL error 0x" + Integer.toHexString(EGL14.eglGetError()));
                 }
                 scene.init();
+                frost.init();
                 ready = true;
                 draw();
             } catch (RuntimeException error) {
@@ -330,7 +355,13 @@ final class MovingBackground extends TextureView implements TextureView.SurfaceT
                 bufferWidth = width;
                 bufferHeight = height;
             }
-            scene.draw(bufferWidth, bufferHeight, viewWidth, viewHeight, seconds);
+            if (frost.active()) {
+                frost.begin(bufferWidth, bufferHeight);
+                scene.draw(bufferWidth, bufferHeight, viewWidth, viewHeight, seconds);
+                frost.finish();
+            } else {
+                scene.draw(bufferWidth, bufferHeight, viewWidth, viewHeight, seconds);
+            }
             // Each frame carries its own time, which the view's texture reports once it shows it.
             long frame = ++frames;
             android.opengl.EGLExt.eglPresentationTimeANDROID(display, surface, frame);
@@ -340,8 +371,7 @@ final class MovingBackground extends TextureView implements TextureView.SurfaceT
             for (Map.Entry<Watcher, Rect> probe : quarter ? probes.entrySet() : new HashMap<Watcher, Rect>().entrySet()) {
                 Rect pixels = new Rect(probe.getValue());
                 if (!pixels.intersect(0, 0, width, height)) continue;
-                Bitmap bitmap = frosted.contains(probe.getKey()) ? readBlurred(pixels) : read(pixels);
-                copied.put(probe.getKey(), new Pixels(bitmap, viewRect(pixels), frame));
+                copied.put(probe.getKey(), new Pixels(read(pixels), viewRect(pixels), frame));
             }
             if (!EGL14.eglSwapBuffers(display, surface)) {
                 failed = true;
@@ -355,18 +385,6 @@ final class MovingBackground extends TextureView implements TextureView.SurfaceT
         /** @return the frame's pixels in {@code area}, counted from the buffer's top as views count them */
         private Bitmap read(Rect area) {
             return Bitmap.createBitmap(pixels(area), area.width(), area.height(), Bitmap.Config.ARGB_8888);
-        }
-
-        /** @return the frame's pixels in {@code area} blurred, with the pixels around it blurred in */
-        private Bitmap readBlurred(Rect area) {
-            Rect around = new Rect(area);
-            around.inset(-FROST_REACH, -FROST_REACH);
-            around.intersect(0, 0, width, height);
-            int[] argb = pixels(around);
-            Blur.box(argb, around.width(), around.height(), FROST);
-            int x = area.left - around.left, y = area.top - around.top;
-            return Bitmap.createBitmap(argb, y * around.width() + x, around.width(), area.width(), area.height(),
-                    Bitmap.Config.ARGB_8888);
         }
 
         private int[] pixels(Rect area) {

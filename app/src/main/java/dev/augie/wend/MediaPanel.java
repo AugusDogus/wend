@@ -40,9 +40,6 @@ final class MediaPanel extends LinearLayout {
     private Bitmap appIcon;
     /** The card's glass color now, which the video's corners paint over the background too. */
     private int glass = Ui.GLASS;
-    /** The card's glass, frosted by {@link #frost} once {@link #showOver} gives it the background. */
-    private SquircleDrawable card;
-    private CardFrost frost;
     /** Moves the progress line along once a second while a track plays. */
     private final Runnable tick = this::tick;
     private final ImageButton previous;
@@ -76,8 +73,7 @@ final class MediaPanel extends LinearLayout {
         setOrientation(VERTICAL);
         // A player on the card's 12 dp grid: the picture takes whatever height the rest leaves,
         // so every gap stays one spacing unit (4 dp between the title and the artist, a pair).
-        card = Ui.glass(context);
-        setBackground(card);
+        setBackground(Ui.glass(context));
         int space = Ui.dp(context, Ui.SPACE_DP);
         setPadding(space, space, space, space);
         video = new EmbeddedVideo(context, openVideo, () -> {
@@ -162,7 +158,7 @@ final class MediaPanel extends LinearLayout {
     /** The moving background behind Wend: the video card's corners copy it, under the card's glass. */
     void showOver(MovingBackground background) {
         video.roundCorners(background, () -> glass);
-        frost = CardFrost.frost(this, background, card);
+        CardFrost.frost(this, background, Ui.dp(getContext(), Ui.CARD_RADIUS_DP));
     }
 
     String musicPackage() { return controller == null ? musicApp.get() : controller.getPackageName(); }
@@ -357,9 +353,7 @@ final class MediaPanel extends LinearLayout {
         if (shown != tintedBy) {
             tintedBy = shown;
             glass = shown == null ? Ui.GLASS : Ui.tintedGlass(averageColor(shown), .3f);
-            card = Ui.glass(getContext(), glass);
-            setBackground(card);
-            if (frost != null) frost.glass(card);
+            setBackground(Ui.glass(getContext(), glass));
             video.invalidateCorners();
         }
         openApp.setText(label);
