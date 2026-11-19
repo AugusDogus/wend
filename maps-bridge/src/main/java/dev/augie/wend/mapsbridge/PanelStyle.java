@@ -72,7 +72,7 @@ final class PanelStyle implements Application.ActivityLifecycleCallbacks {
     }
 
     private final Map<View, Before> styled = new WeakHashMap<>();
-    /** Maps' drawn dividers recolored, with their color and thickness before. */
+    /** Maps' drawn dividers recolored, with their color, thickness and insets before. */
     private final Map<View, int[]> recolored = new WeakHashMap<>();
     /** Chips whose fill is recolored. */
     private final java.util.Set<View> tinted = java.util.Collections.newSetFromMap(new WeakHashMap<>());
@@ -364,14 +364,7 @@ final class PanelStyle implements Application.ActivityLifecycleCallbacks {
             View view = queue.poll();
             if (!view.isShown()) continue;
             Drawable background = view.getBackground();
-            if ("com.google.android.material.divider.MaterialDivider".equals(view.getClass().getName()) && !recolored.containsKey(view)) {
-                // Its line is drawn, not a background; its own setters, which Maps keeps, take Wend's.
-                recolored.put(view, new int[]{
-                        (int) de.robv.android.xposed.XposedHelpers.callMethod(view, "getDividerColor"),
-                        (int) de.robv.android.xposed.XposedHelpers.callMethod(view, "getDividerThickness")});
-                de.robv.android.xposed.XposedHelpers.callMethod(view, "setDividerColor", DIVIDER);
-                de.robv.android.xposed.XposedHelpers.callMethod(view, "setDividerThickness", 1);
-            }
+            if ("com.google.android.material.divider.MaterialDivider".equals(view.getClass().getName())) themeDivider(root, view, density);
             if ("com.google.android.material.chip.Chip".equals(view.getClass().getName()) && background != null
                     && view.getWidth() > 0 && view.getWidth() == view.getHeight() && !tinted.contains(view)) {
                 recolorFill(view, background);
@@ -411,6 +404,30 @@ final class PanelStyle implements Application.ActivityLifecycleCallbacks {
         layer.setColorFilter(new android.graphics.ColorMatrixColorFilter(matrix));
         chip.setLayerType(View.LAYER_TYPE_HARDWARE, layer);
         tinted.add(chip);
+    }
+
+    /**
+     * A divider Maps draws (not a background) in Wend's: its own setters, which Maps keeps, take
+     * Wend's color and 1 px; one across the card is inset 12 dp each side. Maps sets its color
+     * again at times, so this holds on every pass.
+     */
+    private void themeDivider(View root, View divider, float density) {
+        int color = (int) de.robv.android.xposed.XposedHelpers.callMethod(divider, "getDividerColor");
+        if (color == DIVIDER && recolored.containsKey(divider)) return;
+        if (!recolored.containsKey(divider)) {
+            recolored.put(divider, new int[]{color,
+                    (int) de.robv.android.xposed.XposedHelpers.callMethod(divider, "getDividerThickness"),
+                    (int) de.robv.android.xposed.XposedHelpers.callMethod(divider, "getDividerInsetStart"),
+                    (int) de.robv.android.xposed.XposedHelpers.callMethod(divider, "getDividerInsetEnd")});
+        }
+        de.robv.android.xposed.XposedHelpers.callMethod(divider, "setDividerColor", DIVIDER);
+        de.robv.android.xposed.XposedHelpers.callMethod(divider, "setDividerThickness", 1);
+        if (divider.getWidth() >= root.getWidth() * 9 / 10) {
+            int space = Math.round(SPACE_DP * density);
+            de.robv.android.xposed.XposedHelpers.callMethod(divider, "setDividerInsetStart", space);
+            de.robv.android.xposed.XposedHelpers.callMethod(divider, "setDividerInsetEnd", space);
+        }
+        divider.invalidate();
     }
 
     /** {@code button} in a glass circle, moved so the circle's right edge is 12 dp in. */
@@ -527,13 +544,23 @@ final class PanelStyle implements Application.ActivityLifecycleCallbacks {
             View view = queue.poll();
             if (!view.isShown()) continue;
             int w = view.getWidth(), h = view.getHeight();
-            if (h >= 2 * density && h <= 6 * density && w >= 16 * density && w <= 48 * density
-                    && !(view.getBackground() instanceof Handle)) {
+            if (h >= 2 * density && h <= 6 * density && w >= 16 * density && w <= 48 * density) {
                 view.getLocationInWindow(at);
                 if (at[0] - origin[0] > sheet.getWidth() / 3 && at[0] - origin[0] + w < sheet.getWidth() * 2 / 3) {
-                    remember(view);
-                    if (view instanceof android.widget.ImageView) ((android.widget.ImageView) view).setImageAlpha(0);
-                    paint(view, new Handle(density));
+                    if (!(view.getBackground() instanceof Handle)) {
+                        remember(view);
+                        if (view instanceof android.widget.ImageView) ((android.widget.ImageView) view).setImageAlpha(0);
+                        paint(view, new Handle(density));
+                    }
+                    // At least as wide as Wend's handle, which would be clipped otherwise; it is
+                    // centered in its parent, so it stays centered.
+                    int wide = Math.round(HANDLE_WIDTH_DP * density);
+                    ViewGroup.LayoutParams size = view.getLayoutParams();
+                    if (size != null && w < wide) {
+                        if (!widths.containsKey(view)) widths.put(view, size.width);
+                        size.width = wide;
+                        view.setLayoutParams(size);
+                    }
                 }
             }
             if (view instanceof ViewGroup) {
@@ -683,6 +710,8 @@ final class PanelStyle implements Application.ActivityLifecycleCallbacks {
         for (Map.Entry<View, int[]> entry : new WeakHashMap<>(recolored).entrySet()) {
             de.robv.android.xposed.XposedHelpers.callMethod(entry.getKey(), "setDividerColor", entry.getValue()[0]);
             de.robv.android.xposed.XposedHelpers.callMethod(entry.getKey(), "setDividerThickness", entry.getValue()[1]);
+            de.robv.android.xposed.XposedHelpers.callMethod(entry.getKey(), "setDividerInsetStart", entry.getValue()[2]);
+            de.robv.android.xposed.XposedHelpers.callMethod(entry.getKey(), "setDividerInsetEnd", entry.getValue()[3]);
         }
         recolored.clear();
         tinted.clear();
