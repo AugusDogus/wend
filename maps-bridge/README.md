@@ -62,7 +62,7 @@ the main one), finding each view by its resource name, which Maps keeps:
   compass does on each turn) is held like a visibility;
 - in navigation the compass becomes Wend's 48 dp glass button, its right edge 12 dp in, and
   search along the route is hidden like the other map buttons; the route sheet's round buttons
-  take the fill Wend's buttons have on glass.
+  take the fill Wend's buttons have on glass, as do the trip sheet's close and routes buttons.
 
 When Maps moves to the main display (opened fullscreen), every view gets back what Maps last
 asked of it.

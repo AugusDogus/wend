@@ -256,6 +256,7 @@ final class PanelStyle implements Application.ActivityLifecycleCallbacks {
         // The trip sheet's background is drawn by the slider around it.
         View slider = find(root, "custom_slider_container");
         if (slider != null && slider.getTranslationY() == 0) glassWide(slider, density, CARD_RADIUS_DP * density, 0);
+        if (slider != null && GuidanceState.guiding) fillRoundButtons(slider, density);
         // Planning a route, the footer with Start covers the route sheet's scrolling bottom: in the
         // glass's color, opaque, as the sheet's own fills under it are cleared.
         View footer = find(root, "footer_container");
@@ -399,7 +400,7 @@ final class PanelStyle implements Application.ActivityLifecycleCallbacks {
         if (surface.getWidth() == 0) return;
         if (!(surface.getBackground() instanceof Round)) {
             surface.setElevation(0);
-            paint(surface, new Round(diameter, density));
+            paint(surface, new Round(diameter, density, GLASS, GLASS_EDGE));
         }
         int[] at = new int[2], origin = new int[2];
         surface.getLocationInWindow(at);
@@ -410,24 +411,25 @@ final class PanelStyle implements Application.ActivityLifecycleCallbacks {
         if (moved.getTranslationX() != shift) moved.setTranslationX(shift);
     }
 
-    /** Wend's glass in a centered circle {@code diameter} pixels across. */
+    /** A centered circle {@code diameter} pixels across, filled and edged. */
     private static final class Round extends Drawable {
         private final Paint fill = new Paint(Paint.ANTI_ALIAS_FLAG), edge = new Paint(Paint.ANTI_ALIAS_FLAG);
         private final float diameter;
 
-        Round(float diameter, float density) {
+        /** @param edgeColor the hairline's color, or 0 for none */
+        Round(float diameter, float density, int fillColor, int edgeColor) {
             this.diameter = diameter;
-            fill.setColor(GLASS);
+            fill.setColor(fillColor);
             edge.setStyle(Paint.Style.STROKE);
             edge.setStrokeWidth(Math.max(1, density / 2));
-            edge.setColor(GLASS_EDGE);
+            edge.setColor(edgeColor);
         }
 
         @Override public void draw(Canvas canvas) {
             Rect bounds = getBounds();
             float radius = Math.min(diameter, Math.min(bounds.width(), bounds.height())) / 2;
             canvas.drawCircle(bounds.exactCenterX(), bounds.exactCenterY(), radius, fill);
-            canvas.drawCircle(bounds.exactCenterX(), bounds.exactCenterY(), radius - edge.getStrokeWidth() / 2, edge);
+            if (edge.getColor() != 0) canvas.drawCircle(bounds.exactCenterX(), bounds.exactCenterY(), radius - edge.getStrokeWidth() / 2, edge);
         }
 
         @Override public void getOutline(Outline outline) {
@@ -444,6 +446,30 @@ final class PanelStyle implements Application.ActivityLifecycleCallbacks {
     /** The glass's color, opaque, for what must hide what scrolls under it. */
     private static final class Cover extends android.graphics.drawable.ColorDrawable {
         Cover() { super(GLASS | 0xFF000000); }
+    }
+
+    /**
+     * The trip sheet's round buttons (close, routes) are outlined circles: they take the fill
+     * Wend's buttons have on glass instead, at their own size and place (56 dp, as Wend's play
+     * button, their outer edges already 12 dp in).
+     */
+    private void fillRoundButtons(View sheet, float density) {
+        int largest = Math.round(64 * density);
+        java.util.ArrayDeque<View> queue = new java.util.ArrayDeque<>();
+        queue.add(sheet);
+        while (!queue.isEmpty()) {
+            View view = queue.poll();
+            if (!view.isShown()) continue;
+            int side = view.getWidth();
+            if (side > 0 && side <= largest && side == view.getHeight()
+                    && view.getBackground() instanceof android.graphics.drawable.GradientDrawable) {
+                paint(view, new Round(side, density, ON_GLASS, 0));
+            }
+            if (view instanceof ViewGroup) {
+                ViewGroup group = (ViewGroup) view;
+                for (int i = 0; i < group.getChildCount(); i++) queue.add(group.getChildAt(i));
+            }
+        }
     }
 
     /** A press ripple with no fill of its own, over the glass. */
