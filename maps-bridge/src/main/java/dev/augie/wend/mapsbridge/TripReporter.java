@@ -105,6 +105,10 @@ final class TripReporter {
             catch (ReflectiveOperationException | RuntimeException | LinkageError error) {
                 Log.w(MapsBridge.TAG, "Maps' speed box was not found in this Maps; Wend shows no speed limit", error);
             }
+            try { MapsNight.install(maps, maps.getApplicationInfo().sourceDir); }
+            catch (ReflectiveOperationException | RuntimeException | LinkageError error) {
+                Log.w(MapsBridge.TAG, "Maps' night colors could not be held in Wend's card; Maps switches to day colors in daylight", error);
+            }
         });
         TripStops.install(maps, reporter, navigation, why);
         reporter.worker.post(reporter.report);
