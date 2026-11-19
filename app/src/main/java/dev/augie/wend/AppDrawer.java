@@ -22,7 +22,9 @@ final class AppDrawer implements AppCatalog.Listener {
     private final BottomSheet sheet;
     private final AppBrowser browser;
 
-    AppDrawer(Activity activity, AppCatalog catalog, LauncherSettings settings, FrostedBackdrop backdrop) {
+    /** @param openSettings runs from the Settings button in the drawer's header */
+    AppDrawer(Activity activity, AppCatalog catalog, LauncherSettings settings, FrostedBackdrop backdrop,
+            Runnable openSettings) {
         long started = SystemClock.uptimeMillis();
         this.catalog = catalog;
         this.settings = settings;
@@ -33,12 +35,16 @@ final class AppDrawer implements AppCatalog.Listener {
             AppLaunch.open(activity, app);
         });
         // Dragging, Back, a backdrop tap and Home close the drawer, so it has no close button.
-        // Equal insets keep the search field centered under the grab handle in either direction.
+        // Equal insets keep the search field centered under the grab handle in either direction;
+        // the right one holds Settings, which the home screen no longer shows.
         FrameLayout header = new FrameLayout(activity);
         int inset = Ui.dp(activity, SEARCH_INSET_DP);
         FrameLayout.LayoutParams searchLayout = new FrameLayout.LayoutParams(-1, -1);
         searchLayout.setMargins(inset, 0, inset, 0);
         header.addView(browser.search(), searchLayout);
+        int button = Ui.dp(activity, 48);
+        header.addView(Ui.iconButton(activity, Ui.Icon.SETTINGS, "Settings", openSettings),
+                new FrameLayout.LayoutParams(button, button, android.view.Gravity.END | android.view.Gravity.CENTER_VERTICAL));
         sheet = new BottomSheet(activity, backdrop, SheetGlass.Density.LIGHT, "App drawer", header,
                 browser.body(), browser::reset);
         catalog.addListener(this);

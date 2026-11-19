@@ -62,7 +62,6 @@ public final class MainActivity extends Activity {
         dock = new Dock(this, AppCatalog.get(this), settings.dockPins(dockCapacity), new Dock.Actions() {
             @Override public void openApp(String packageName) { AppLaunch.open(MainActivity.this, packageName); }
             @Override public void showApps() { MainActivity.this.showApps(); }
-            @Override public void showSettings() { MainActivity.this.showSettings(); }
         });
         // Glass cards over the moving background: Maps and media side by side, the dock bar below.
         int margin = Ui.dp(this, Ui.MARGIN_DP);
@@ -86,7 +85,7 @@ public final class MainActivity extends Activity {
         setContentView(screen);
         // Build the sheets and their tiles when the launcher is idle, not on the first tap.
         Looper.myQueue().addIdleHandler(() -> {
-            if (drawer == null && !isDestroyed()) drawer = new AppDrawer(this, AppCatalog.get(this), settings, backdrop);
+            if (drawer == null && !isDestroyed()) drawer = new AppDrawer(this, AppCatalog.get(this), settings, backdrop, this::settingsFromDrawer);
             return false;
         });
         Looper.myQueue().addIdleHandler(() -> {
@@ -105,7 +104,7 @@ public final class MainActivity extends Activity {
 
     private void showApps() {
         media.videoCardCovered();
-        if (drawer == null) drawer = new AppDrawer(this, AppCatalog.get(this), settings, backdrop);
+        if (drawer == null) drawer = new AppDrawer(this, AppCatalog.get(this), settings, backdrop, this::settingsFromDrawer);
         drawer.show();
     }
 
@@ -198,6 +197,12 @@ public final class MainActivity extends Activity {
             content.addView(maps, mapLayout);
             content.addView(media, mediaLayout);
         }
+    }
+
+    /** The drawer's Settings button: the drawer gives way to the settings sheet. */
+    private void settingsFromDrawer() {
+        if (drawer != null) drawer.dismiss();
+        showSettings();
     }
 
     private void showSettings() {

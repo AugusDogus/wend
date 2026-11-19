@@ -28,8 +28,8 @@ public class DockTest {
 
         Dock dock = dock(catalog, DockPins.defaults(5));
 
-        // The music app is not installed, so only Maps is pinned beside the fixed buttons.
-        assertEquals(Arrays.asList("Maps", "Apps", "Settings"), buttons(dock));
+        // The music app is not installed, so only Maps is pinned.
+        assertEquals(Arrays.asList("Maps"), buttons(dock));
     }
 
     @Test @Config(shadows = UnavailableLauncherApps.class)
@@ -41,7 +41,7 @@ public class DockTest {
         catalog.retryIfFailed();
 
         assertEquals(AppCatalog.Status.LOADING, catalog.status());
-        assertEquals(Arrays.asList("Maps", "Apps", "Settings"), buttons(dock));
+        assertEquals(Arrays.asList("Maps"), buttons(dock));
     }
 
     @Test @Config(qualifiers = "hdpi")
@@ -62,27 +62,33 @@ public class DockTest {
         dock.layout(0, 0, width, height);
 
         List<View> buttons = imageButtons(dock);
-        assertEquals(capacity + 2, buttons.size());
+        assertEquals(capacity, buttons.size());
         int target = Ui.dp(context, 48);
         for (View button : buttons) {
             assertTrue(button.getContentDescription() + " is " + button.getWidth() + " x " + button.getHeight() + " px",
                     button.getWidth() >= target && button.getHeight() >= target);
         }
-        View settings = buttons.get(buttons.size() - 1);
-        assertEquals("Settings", settings.getContentDescription());
-        int contentRight = width - dock.getPaddingRight();
-        assertTrue("Settings ends at " + settings.getRight() + " px, past the dock's content at " + contentRight,
-                settings.getRight() <= contentRight);
-        View lastPin = buttons.get(buttons.size() - 3), apps = buttons.get(buttons.size() - 2);
-        assertTrue("Apps follows the last pin without overlapping it", apps.getLeft() >= lastPin.getRight());
-        assertTrue("Apps stays left of Settings", apps.getRight() <= settings.getLeft());
+        // The pins keep to the left half, clear of the drawer's handle at the bar's center.
+        View handle = dock.getChildAt(1);
+        assertEquals("All apps", handle.getContentDescription());
+        View lastPin = buttons.get(buttons.size() - 1), firstPin = buttons.get(0);
+        android.graphics.Rect last = new android.graphics.Rect(), first = new android.graphics.Rect();
+        lastPin.getDrawingRect(last);
+        dock.offsetDescendantRectToMyCoords(lastPin, last);
+        firstPin.getDrawingRect(first);
+        dock.offsetDescendantRectToMyCoords(firstPin, first);
+        assertTrue("The last pin ends at " + last.right + " px, past the handle at " + handle.getLeft(),
+                last.right <= handle.getLeft());
+        // Icons sit the bar's padding in from its top, as from its left end.
+        int space = Ui.dp(context, Ui.SPACE_DP);
+        assertEquals(space, first.left);
+        assertEquals(space, first.top);
     }
 
     private Dock dock(AppCatalog catalog, DockPins pins) {
         return new Dock(context, catalog, pins, new Dock.Actions() {
             @Override public void openApp(String packageName) { }
             @Override public void showApps() { }
-            @Override public void showSettings() { }
         });
     }
 
