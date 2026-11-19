@@ -32,7 +32,8 @@ import java.util.Map;
  *
  * <p>Views that must look like the background where they cover another surface (the corners over
  * Maps' panel, {@link MapCornerMask}) ask for its pixels there ({@link #probe}): each frame copies
- * those few pixels, and the view draws them scaled as this view does.
+ * those few pixels, and the view draws them scaled as this view does. Glass cards ask for them
+ * frosted ({@link #frost}): blurred here, on this view's thread, with the pixels around them.
  */
 final class MovingBackground extends TextureView implements TextureView.SurfaceTextureListener {
     interface Watcher {
@@ -41,6 +42,11 @@ final class MovingBackground extends TextureView implements TextureView.SurfaceT
     }
 
     static final int FPS = 30, SCALE = 4;
+    /**
+     * A frost's blur, in buffer pixels a pass (of {@link Blur}'s three): about 23 dp of softness at
+     * {@link #SCALE}, and how far around a frosted area the blur reads.
+     */
+    static final int FROST = 8, FROST_REACH = 3 * FROST;
 
     /** Pixels of one probe, with where they belong in this view's pixels and the frame they are from. */
     static final class Pixels {
@@ -61,6 +67,8 @@ final class MovingBackground extends TextureView implements TextureView.SurfaceT
 
     private final Handler main = new Handler(Looper.getMainLooper());
     private final Map<Watcher, Rect> probes = new HashMap<>();
+    /** The probes whose pixels come blurred. */
+    private final java.util.Set<Watcher> frosted = new java.util.HashSet<>();
     private final Map<Watcher, java.util.ArrayDeque<Pixels>> probed = new HashMap<>();
     private Renderer renderer;
     private boolean active;
@@ -80,16 +88,24 @@ final class MovingBackground extends TextureView implements TextureView.SurfaceT
      * Copies the background's pixels under {@code area} (this view's pixels) for {@code watcher}
      * with each frame, from now on; an empty area stops it.
      */
-    void probe(Watcher watcher, Rect area) {
+    void probe(Watcher watcher, Rect area) { probe(watcher, area, false); }
+
+    /** As {@link #probe}, with the pixels blurred, as under frosted glass. */
+    void frost(Watcher watcher, Rect area) { probe(watcher, area, true); }
+
+    private void probe(Watcher watcher, Rect area, boolean blurred) {
         Rect was = probes.get(watcher);
         if (area.isEmpty()) {
+            frosted.remove(watcher);
             if (probes.remove(watcher) != null) probed.remove(watcher);
-        } else if (!area.equals(was)) {
+        } else if (!area.equals(was) || frosted.contains(watcher) != blurred) {
             probes.put(watcher, new Rect(area));
+            if (blurred) frosted.add(watcher);
+            else frosted.remove(watcher);
         } else {
             return;
         }
-        if (renderer != null) renderer.probes(bufferProbes());
+        if (renderer != null) renderer.probes(bufferProbes(), new java.util.HashSet<>(frosted));
     }
 
     /**
@@ -112,7 +128,7 @@ final class MovingBackground extends TextureView implements TextureView.SurfaceT
     @Override public void onSurfaceTextureAvailable(SurfaceTexture texture, int width, int height) {
         texture.setDefaultBufferSize(scaled(width), scaled(height));
         renderer = new Renderer(texture, width, height, this::delivered);
-        renderer.probes(bufferProbes());
+        renderer.probes(bufferProbes(), new java.util.HashSet<>(frosted));
         renderer.active(active);
     }
 
@@ -187,6 +203,7 @@ final class MovingBackground extends TextureView implements TextureView.SurfaceT
         private EGLContext context = EGL14.EGL_NO_CONTEXT;
         private EGLSurface surface = EGL14.EGL_NO_SURFACE;
         private Map<Watcher, Rect> probes = new HashMap<>();
+        private java.util.Set<Watcher> frosted = new java.util.HashSet<>();
         /** The view's size, which NEAT lays its picture out for, and the buffer's, a quarter of it. */
         private int viewWidth, viewHeight, width, height;
         private boolean active, scheduled, failed, ready;
@@ -212,9 +229,10 @@ final class MovingBackground extends TextureView implements TextureView.SurfaceT
             });
         }
 
-        void probes(Map<Watcher, Rect> now) {
+        void probes(Map<Watcher, Rect> now, java.util.Set<Watcher> blurred) {
             handler.post(() -> {
                 probes = now;
+                frosted = blurred;
                 if (!active) draw();
             });
         }
@@ -322,7 +340,8 @@ final class MovingBackground extends TextureView implements TextureView.SurfaceT
             for (Map.Entry<Watcher, Rect> probe : quarter ? probes.entrySet() : new HashMap<Watcher, Rect>().entrySet()) {
                 Rect pixels = new Rect(probe.getValue());
                 if (!pixels.intersect(0, 0, width, height)) continue;
-                copied.put(probe.getKey(), new Pixels(read(pixels), viewRect(pixels), frame));
+                Bitmap bitmap = frosted.contains(probe.getKey()) ? readBlurred(pixels) : read(pixels);
+                copied.put(probe.getKey(), new Pixels(bitmap, viewRect(pixels), frame));
             }
             if (!EGL14.eglSwapBuffers(display, surface)) {
                 failed = true;
@@ -335,6 +354,22 @@ final class MovingBackground extends TextureView implements TextureView.SurfaceT
 
         /** @return the frame's pixels in {@code area}, counted from the buffer's top as views count them */
         private Bitmap read(Rect area) {
+            return Bitmap.createBitmap(pixels(area), area.width(), area.height(), Bitmap.Config.ARGB_8888);
+        }
+
+        /** @return the frame's pixels in {@code area} blurred, with the pixels around it blurred in */
+        private Bitmap readBlurred(Rect area) {
+            Rect around = new Rect(area);
+            around.inset(-FROST_REACH, -FROST_REACH);
+            around.intersect(0, 0, width, height);
+            int[] argb = pixels(around);
+            Blur.box(argb, around.width(), around.height(), FROST);
+            int x = area.left - around.left, y = area.top - around.top;
+            return Bitmap.createBitmap(argb, y * around.width() + x, around.width(), area.width(), area.height(),
+                    Bitmap.Config.ARGB_8888);
+        }
+
+        private int[] pixels(Rect area) {
             int w = area.width(), h = area.height();
             ByteBuffer rgba = ByteBuffer.allocateDirect(w * h * 4).order(ByteOrder.nativeOrder());
             GLES20.glReadPixels(area.left, height - area.bottom, w, h, GLES20.GL_RGBA, GLES20.GL_UNSIGNED_BYTE, rgba);
@@ -346,7 +381,7 @@ final class MovingBackground extends TextureView implements TextureView.SurfaceT
                             | (rgba.get(at + 2) & 0xff);
                 }
             }
-            return Bitmap.createBitmap(argb, w, h, Bitmap.Config.ARGB_8888);
+            return argb;
         }
     }
 }

@@ -57,13 +57,16 @@ final class Dock extends FrameLayout implements AppCatalog.Listener {
     private boolean swiping;
     private VelocityTracker velocity;
 
+    private final SquircleDrawable glass;
+
     Dock(Context context, AppCatalog catalog, DockPins pins, Actions actions) {
         super(context);
         this.catalog = catalog;
         this.actions = actions;
         this.pins = pins;
         slop = ViewConfiguration.get(context).getScaledTouchSlop();
-        setBackground(Ui.glass(context));
+        glass = Ui.glass(context);
+        setBackground(glass);
         int space = Ui.dp(context, Ui.SPACE_DP), side = Ui.dp(context, DockLayout.SIDE_DP);
         LinearLayout row = new LinearLayout(context);
         row.setOrientation(LinearLayout.HORIZONTAL);
@@ -189,6 +192,9 @@ final class Dock extends FrameLayout implements AppCatalog.Listener {
         pins = next;
         render();
     }
+
+    /** The bar's glass frosts what of {@code background} is behind it. */
+    void showOver(MovingBackground background) { CardFrost.frost(this, background, glass); }
 
     void release() { catalog.removeListener(this); }
 
