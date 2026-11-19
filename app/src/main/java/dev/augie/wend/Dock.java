@@ -3,6 +3,7 @@ package dev.augie.wend;
 import android.animation.ValueAnimator;
 import android.annotation.SuppressLint;
 import android.content.Context;
+import android.graphics.Rect;
 import android.view.Gravity;
 import android.view.MotionEvent;
 import android.view.View;
@@ -97,6 +98,13 @@ final class Dock extends FrameLayout implements AppCatalog.Listener {
         if (BuildConfig.WINDOWED_MAPS) time.setVisibility(View.INVISIBLE);
         // As wide as its wider line, so that line starts on the bar's padding line.
         start.addView(time, new LayoutParams(-2, -2, Gravity.START | Gravity.CENTER_VERTICAL));
+        // Centered by its ink, from the time's cap height to the date's baseline, not by its box:
+        // the box adds the time's ascent above its capitals and the date's descent below its line.
+        Rect cap = new Rect();
+        clock.getPaint().getTextBounds("0", 0, 1, cap);
+        float above = -clock.getPaint().getFontMetrics().ascent + cap.top;
+        float below = date.getPaint().getFontMetrics().descent;
+        time.setTranslationY(-(above - below) / 2);
         row.addView(start, new LinearLayout.LayoutParams(side, -1));
         row.addView(new View(context), new LinearLayout.LayoutParams(0, 1, 1));
         slots = new LinearLayout(context);
