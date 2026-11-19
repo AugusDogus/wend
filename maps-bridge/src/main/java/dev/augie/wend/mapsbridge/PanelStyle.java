@@ -34,8 +34,8 @@ final class PanelStyle implements Application.ActivityLifecycleCallbacks {
     private static final String MAPS_ACTIVITY = "com.google.android.maps.MapsActivity";
     /** Wend's spacing unit and inner corner radius, in dp. */
     private static final int SPACE_DP = 12, INNER_RADIUS_DP = 16, CARD_RADIUS_DP = 28;
-    /** Wend's glass, opaque enough to read over the map. */
-    private static final int GLASS = 0xF0141828, GLASS_EDGE = 0x2EFFFFFF;
+    /** Wend's glass (#0B0D1E, with its hairline), opaque enough to read over the map. */
+    private static final int GLASS = 0xF00B0D1E, GLASS_EDGE = 0x2EFFFFFF;
 
     /** What a view looked like before it was styled, to put it back. */
     private static final class Before {
@@ -163,7 +163,7 @@ final class PanelStyle implements Application.ActivityLifecycleCallbacks {
         if (!(pill.getBackground() instanceof Glass)) {
             card.setBackground(null);
             card.setElevation(0);
-            pill.setBackground(new Glass(INNER_RADIUS_DP * density, Math.max(1, density / 2)));
+            pill.setBackground(new Glass(INNER_RADIUS_DP * density, INNER_RADIUS_DP * density, density));
         }
         // Maps paints its own capsule on layers inside the pill: those go clear, so only Wend's shape shows.
         clearInner(pill, pill.getWidth() * 3 / 4);
@@ -201,8 +201,8 @@ final class PanelStyle implements Application.ActivityLifecycleCallbacks {
     /**
      * Navigation's own shapes in Wend's corners: the turn card a 16 dp continuous shape 12 dp in
      * from the card's edges (concentric with its 28 dp corners), the trip sheet's top corners the
-     * card's 28 dp, and the speedometer 16 dp. Maps' own colors and contents stay; only the
-     * outlines change, by masking each background through the shape.
+     * card's 28 dp, and the speedometer 16 dp, each in Wend's glass in place of Maps'
+     * surface. Maps' contents and their colors stay.
      */
     private void styleNavigation(View root, int space, float density) {
         View turnCard = findClass(root, "com.google.android.libraries.geo.navcore.turncard.views.TurnCardContainerLayout");
@@ -223,11 +223,20 @@ final class PanelStyle implements Application.ActivityLifecycleCallbacks {
                         margins.rightMargin + space - right, margins.bottomMargin);
                 turnCard.setLayoutParams(margins);
             }
-            maskWide(turnCard, INNER_RADIUS_DP * density, INNER_RADIUS_DP * density);
+            glassWide(turnCard, density, INNER_RADIUS_DP * density, INNER_RADIUS_DP * density);
         }
         // The trip sheet's background is drawn by the slider around it.
         View slider = find(root, "custom_slider_container");
-        if (slider != null && slider.getTranslationY() == 0) maskWide(slider, CARD_RADIUS_DP * density, 0);
+        if (slider != null && slider.getTranslationY() == 0) glassWide(slider, density, CARD_RADIUS_DP * density, 0);
+        // Planning a route, the footer with Start covers the route sheet's scrolling bottom: in the
+        // glass's color, opaque, as the sheet's own fills under it are cleared.
+        View footer = find(root, "footer_container");
+        if (footer != null && footer.isShown() && !(footer.getBackground() instanceof Cover)) {
+            remember(footer);
+            footer.setBackground(new Cover());
+        }
+        // Its own fills go clear over the cover; it counts as the surface.
+        if (footer != null && footer.isShown()) themeWide(footer, density, 0, 0, true);
         View speed = find(root, "speedometer");
         if (speed != null && speed.getWidth() > 0) {
             // The box is the outermost of the views around the speedometer as wide as it; its
@@ -246,27 +255,70 @@ final class PanelStyle implements Application.ActivityLifecycleCallbacks {
                 box.setTranslationX(shift);
                 box.setTranslationY(-shift);
             }
-            maskWide(box, INNER_RADIUS_DP * density, INNER_RADIUS_DP * density);
+            glassWide(box, density, INNER_RADIUS_DP * density, INNER_RADIUS_DP * density);
         }
     }
 
-    /** Masks {@code group} and its descendants nearly as wide as it that draw a background. */
-    private void maskWide(View group, float top, float bottom) {
-        int wide = group.getWidth() * 9 / 10;
+    /**
+     * Gives {@code group} Wend's glass in place of Maps' own surface: of it and its descendants
+     * nearly as wide as it, the first to draw a background (the surface) gets glass shaped with
+     * {@code top} and {@code bottom} corners; the others' fills and shadows go clear, so only the
+     * glass shows, while hairline dividers stay and press ripples become plain, unfilled ones. All
+     * lose their elevation, whose shadow would follow a round rectangle, not the shape.
+     */
+    private void glassWide(View group, float density, float top, float bottom) {
+        themeWide(group, density, top, bottom, false);
+    }
+
+    private void themeWide(View group, float density, float top, float bottom, boolean surface) {
+        int wide = group.getWidth() * 9 / 10, hairline = Math.round(2 * density);
+        // Strips narrower than the surface but filled in its color, like the route sheet's tabs, go too.
+        Integer surfaceColor = null;
         java.util.ArrayDeque<View> queue = new java.util.ArrayDeque<>();
         queue.add(group);
         while (!queue.isEmpty()) {
             View view = queue.poll();
-            if (view.getWidth() < wide) continue;
             Drawable background = view.getBackground();
-            if (background != null && !(background instanceof Masked)) {
+            boolean filled = background instanceof android.graphics.drawable.ColorDrawable;
+            int color = filled ? ((android.graphics.drawable.ColorDrawable) background).getColor() : 0;
+            if (view.getWidth() < wide && !(filled && surfaceColor != null && color == surfaceColor)) continue;
+            if (background instanceof Glass) {
+                surface = true;
+                surfaceColor = ((Glass) background).replaced;
+            } else if (background instanceof Press || background instanceof Cover || (filled && color >>> 24 == 0)) {
+                // Already themed, or clear.
+            } else if (filled && view.getHeight() <= hairline) {
+                // A divider.
+            } else if (background != null) {
                 remember(view);
-                view.setBackground(new Masked(background, top, bottom));
+                view.setElevation(0);
+                if (background instanceof android.graphics.drawable.RippleDrawable) {
+                    view.setBackground(new Press());
+                } else if (!surface) {
+                    surface = true;
+                    if (filled) surfaceColor = color;
+                    view.setBackground(new Glass(top, bottom, density).replacing(surfaceColor));
+                } else {
+                    view.setBackground(null);
+                }
             }
             if (view instanceof ViewGroup) {
                 ViewGroup parent = (ViewGroup) view;
                 for (int i = 0; i < parent.getChildCount(); i++) queue.add(parent.getChildAt(i));
             }
+        }
+    }
+
+    /** The glass's color, opaque, for what must hide what scrolls under it. */
+    private static final class Cover extends android.graphics.drawable.ColorDrawable {
+        Cover() { super(GLASS | 0xFF000000); }
+    }
+
+    /** A press ripple with no fill of its own, over the glass. */
+    private static final class Press extends android.graphics.drawable.RippleDrawable {
+        Press() {
+            super(android.content.res.ColorStateList.valueOf(0x1FFFFFFF), null,
+                    new android.graphics.drawable.ColorDrawable(0xFFFFFFFF));
         }
     }
 
@@ -282,39 +334,6 @@ final class PanelStyle implements Application.ActivityLifecycleCallbacks {
             }
         }
         return null;
-    }
-
-    /**
-     * Another drawable cut to continuous corners: drawn into a layer, then kept only inside the
-     * shape, so the cut is antialiased (a clip path is not) and the drawable keeps its colors,
-     * states and ripples.
-     */
-    private static final class Masked extends android.graphics.drawable.DrawableWrapper {
-        private final Paint cut = new Paint(Paint.ANTI_ALIAS_FLAG);
-        private final Path path = new Path();
-        private final float top, bottom;
-
-        Masked(Drawable inside, float top, float bottom) {
-            super(inside);
-            this.top = top;
-            this.bottom = bottom;
-            cut.setXfermode(new android.graphics.PorterDuffXfermode(android.graphics.PorterDuff.Mode.DST_IN));
-        }
-
-        @Override protected void onBoundsChange(Rect bounds) {
-            super.onBoundsChange(bounds);
-            squircle(new RectF(bounds), top, bottom, path);
-        }
-
-        @Override public void draw(Canvas canvas) {
-            Rect bounds = getBounds();
-            int layer = canvas.saveLayer(bounds.left, bounds.top, bounds.right, bounds.bottom, null);
-            super.draw(canvas);
-            canvas.drawPath(path, cut);
-            canvas.restoreToCount(layer);
-        }
-
-        @Override public void getOutline(Outline outline) { outline.setRoundRect(getBounds(), Math.max(top, bottom)); }
     }
 
     private static View cardAround(View view) {
@@ -394,20 +413,29 @@ final class PanelStyle implements Application.ActivityLifecycleCallbacks {
     private static final class Glass extends Drawable {
         private final Paint fill = new Paint(Paint.ANTI_ALIAS_FLAG), edge = new Paint(Paint.ANTI_ALIAS_FLAG);
         private final Path path = new Path();
-        private final float radius;
+        private final float top, bottom;
+        /** The color of the fill this replaced, if a plain color: strips in it are the same surface. */
+        Integer replaced;
 
-        Glass(float radius, float edgeWidth) {
-            this.radius = radius;
+        /** Top and bottom corners' radii, in pixels; the hairline is half a dp. */
+        Glass(float top, float bottom, float density) {
+            this.top = top;
+            this.bottom = bottom;
             fill.setColor(GLASS);
             edge.setStyle(Paint.Style.STROKE);
-            edge.setStrokeWidth(edgeWidth);
+            edge.setStrokeWidth(Math.max(1, density / 2));
             edge.setColor(GLASS_EDGE);
+        }
+
+        Glass replacing(Integer color) {
+            replaced = color;
+            return this;
         }
 
         @Override protected void onBoundsChange(Rect bounds) {
             RectF inside = new RectF(bounds);
             inside.inset(edge.getStrokeWidth() / 2, edge.getStrokeWidth() / 2);
-            squircle(inside, radius, path);
+            squircle(inside, top, bottom, path);
         }
 
         @Override public void draw(Canvas canvas) {
@@ -415,7 +443,7 @@ final class PanelStyle implements Application.ActivityLifecycleCallbacks {
             canvas.drawPath(path, edge);
         }
 
-        @Override public void getOutline(Outline outline) { outline.setRoundRect(getBounds(), radius); }
+        @Override public void getOutline(Outline outline) { outline.setRoundRect(getBounds(), Math.max(top, bottom)); }
         @Override public void setAlpha(int alpha) { }
         @Override public void setColorFilter(ColorFilter filter) { }
         @Override public int getOpacity() { return PixelFormat.TRANSLUCENT; }
