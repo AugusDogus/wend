@@ -13,7 +13,6 @@ import android.graphics.RectF;
 import android.graphics.drawable.Drawable;
 import android.os.Bundle;
 import android.util.Log;
-import android.view.Display;
 import android.view.View;
 import android.view.ViewGroup;
 import android.view.ViewTreeObserver;
@@ -21,14 +20,14 @@ import java.util.Map;
 import java.util.WeakHashMap;
 
 /**
- * Runs inside Google Maps. While Maps sits in Wend's panel (on Wend's own display, not the main
- * one) it fits Maps' home screen into Wend's card: the Explore / You / Contribute tabs and, when
+ * Runs inside Google Maps, which Wend shows in its card and opens fullscreen. It fits Maps' home
+ * screen into Wend's card: the Explore / You / Contribute tabs and, when
  * not navigating, the explore sheet go; the search bar becomes a 16 dp continuous-corner shape of
  * Wend's glass, 12 dp in from the card's edges (Wend's spacing unit, and 28 − 12, concentric with
  * the card's 28 dp corners), without the Lens chip; and the map buttons' column moves 12 dp in
- * from the card's right edge. Each view is found by its resource name, which Maps' code keeps, and
- * is put back as it was when Maps moves to the main display, as when it opens fullscreen. Maps
- * re-lays out and re-shows its views often, so this applies after each layout.
+ * from the card's right edge. Each view is found by its resource name, which Maps' code keeps.
+ * Fullscreen looks the same, so nothing changes look as Maps grows out of the card or back into
+ * it. Maps re-lays out and re-shows its views often, so this applies after each layout.
  */
 final class PanelStyle implements Application.ActivityLifecycleCallbacks {
     private static final String MAPS_ACTIVITY = "com.google.android.maps.MapsActivity";
@@ -76,25 +75,20 @@ final class PanelStyle implements Application.ActivityLifecycleCallbacks {
     private final Map<View, Before> styled = new WeakHashMap<>();
     /** Wend's button in place of Maps' map buttons in guidance; made once Maps shows in the card. */
     private NavMenu menu;
-    /** Maps' drawn dividers recolored, with their color, thickness and insets before. */
-    private final Map<View, int[]> recolored = new WeakHashMap<>();
     /** Chips whose fill is recolored. */
     private final java.util.Set<View> tinted = java.util.Collections.newSetFromMap(new WeakHashMap<>());
-    /** Widths and margins changed, to put back. */
-    private final Map<View, Integer> widths = new WeakHashMap<>();
-    private final Map<View, int[]> insets = new WeakHashMap<>();
     private final Map<Activity, ViewTreeObserver.OnGlobalLayoutListener> watching = new WeakHashMap<>();
     private boolean logged;
 
     /**
      * The views hidden here, and the visibility Maps last asked of each: Maps keeps showing and
-     * hiding them, so its own calls are held to hidden while the panel is styled and remembered,
-     * and the view gets what Maps last asked when the styling ends.
+     * hiding them, so its own calls are held to hidden while they are hidden here and remembered,
+     * and the view gets what Maps last asked when it is given back ({@link #release}).
      */
     private static final Map<View, Integer> hidden = new WeakHashMap<>(), wanted = new WeakHashMap<>();
     /**
-     * The same for backgrounds: those painted here, held while the panel is styled (Maps sets some
-     * again often, as the compass on each turn), and the one Maps last asked for each.
+     * The same for backgrounds: those painted here, held (Maps sets some again often, as the
+     * compass on each turn), and the one Maps last asked for each.
      */
     private static final Map<View, Drawable> painted = new WeakHashMap<>(), asked = new WeakHashMap<>();
 
@@ -123,9 +117,6 @@ final class PanelStyle implements Application.ActivityLifecycleCallbacks {
         maps.registerActivityLifecycleCallbacks(new PanelStyle());
     }
 
-    /** Whether Maps shows in Wend's card now (on Wend's display), which {@link MapsNight} asks. */
-    static volatile boolean inPanel;
-
     /** Set while this class changes a visibility or background itself, which is not Maps asking. */
     private static boolean applying;
 
@@ -145,14 +136,6 @@ final class PanelStyle implements Application.ActivityLifecycleCallbacks {
 
     private void apply(Activity activity, View root) {
         try {
-            @SuppressWarnings("deprecation")
-            Display display = activity.getWindowManager().getDefaultDisplay();
-            inPanel = display != null && display.getDisplayId() != Display.DEFAULT_DISPLAY;
-            if (!inPanel) {
-                restoreAll();
-                MapFrost.stop();
-                return;
-            }
             View frame = find(root, "map_frame");
             View surface = frame instanceof ViewGroup && ((ViewGroup) frame).getChildCount() > 0 ? ((ViewGroup) frame).getChildAt(0) : null;
             MapFrost.map(surface instanceof android.view.SurfaceView ? (android.view.SurfaceView) surface : null);
@@ -221,7 +204,6 @@ final class PanelStyle implements Application.ActivityLifecycleCallbacks {
         int width = root.getWidth() - 2 * space + (card.getWidth() - pill.getWidth());
         ViewGroup.LayoutParams size = card.getLayoutParams();
         if (size != null && size.width != width && width > 0) {
-            if (!widths.containsKey(card)) widths.put(card, size.width);
             size.width = width;
             card.setLayoutParams(size);
         }
@@ -230,7 +212,7 @@ final class PanelStyle implements Application.ActivityLifecycleCallbacks {
         root.getLocationInWindow(origin);
         float left = at[0] - origin[0] - card.getTranslationX(), top = at[1] - origin[1] - card.getTranslationY();
         card.setTranslationX(space - left);
-        card.setTranslationY(space - top);
+        card.setTranslationY(space + topInset(root) - top);
         if (card.getParent() instanceof ViewGroup) ((ViewGroup) card.getParent()).setClipChildren(false);
     }
 
@@ -252,9 +234,12 @@ final class PanelStyle implements Application.ActivityLifecycleCallbacks {
      * Navigation's own shapes in Wend's corners: the turn card a 16 dp continuous shape 12 dp in
      * from the card's edges (concentric with its 28 dp corners), the trip sheet's top corners the
      * card's 28 dp, and the speedometer 16 dp, each in Wend's glass in place of Maps'
-     * surface. Maps' contents and their colors stay.
+     * surface. Maps' contents and their colors stay. Fullscreen, under the status bar, the turn
+     * card is as wide as the sheet's column ({@link #alignColumn}).
      */
     private void styleNavigation(View root, int space, float density) {
+        View slider = find(root, "custom_slider_container");
+        float column = alignColumn(root, slider, space);
         View turnCard = seen.turnCard;
         if (turnCard != null && turnCard.getWidth() > 0) {
             // Measured, as its parents add padding of their own: its top left goes 12 dp from the card's.
@@ -263,20 +248,17 @@ final class PanelStyle implements Application.ActivityLifecycleCallbacks {
             root.getLocationInWindow(origin);
             int left = at[0] - origin[0], top = at[1] - origin[1];
             int right = origin[0] + root.getWidth() - (at[0] + turnCard.getWidth());
+            int wantTop = space + topInset(root), wantRight = Float.isNaN(column) ? space : Math.round(root.getWidth() - column);
             ViewGroup.LayoutParams size = turnCard.getLayoutParams();
-            if (size instanceof ViewGroup.MarginLayoutParams && (left != space || top != space || right != space)) {
+            if (size instanceof ViewGroup.MarginLayoutParams && (left != space || top != wantTop || right != wantRight)) {
                 ViewGroup.MarginLayoutParams margins = (ViewGroup.MarginLayoutParams) size;
-                if (!insets.containsKey(turnCard)) {
-                    insets.put(turnCard, new int[]{margins.leftMargin, margins.topMargin, margins.rightMargin});
-                }
-                margins.setMargins(margins.leftMargin + space - left, margins.topMargin + space - top,
-                        margins.rightMargin + space - right, margins.bottomMargin);
+                margins.setMargins(margins.leftMargin + space - left, margins.topMargin + wantTop - top,
+                        margins.rightMargin + wantRight - right, margins.bottomMargin);
                 turnCard.setLayoutParams(margins);
             }
             glassWide(turnCard, density, INNER_RADIUS_DP * density, INNER_RADIUS_DP * density);
         }
         // The trip sheet's background is drawn by the slider around it.
-        View slider = find(root, "custom_slider_container");
         if (slider != null && slider.getTranslationY() == 0) glassWide(slider, density, CARD_RADIUS_DP * density, 0);
         if (slider != null && GuidanceState.guiding) fillRoundButtons(root, slider, density);
         if (slider != null && slider.getTranslationY() == 0) styleHandles(slider, density);
@@ -325,6 +307,51 @@ final class PanelStyle implements Application.ActivityLifecycleCallbacks {
                 if (parent == root) break;
             }
         }
+    }
+
+    /**
+     * Fullscreen, Maps puts its sheet in a column at the screen's left, 8 dp in: it moves 12 dp in,
+     * as the turn card and speed box are. In the card the sheet spans it and keeps its place.
+     *
+     * @return the column's right edge in {@code root}, or NaN when the sheet spans it
+     */
+    private float alignColumn(View root, View slider, int space) {
+        View sheet = slider == null ? null : firstGlass(slider);
+        if (sheet == null) return Float.NaN;
+        if (sheet.getWidth() >= root.getWidth() * 9 / 10) {
+            Before was = styled.get(slider);
+            if (was != null && slider.getTranslationX() != was.translationX) slider.setTranslationX(was.translationX);
+            return Float.NaN;
+        }
+        int[] at = new int[2], origin = new int[2];
+        sheet.getLocationInWindow(at);
+        root.getLocationInWindow(origin);
+        float left = at[0] - origin[0] - slider.getTranslationX();
+        remember(slider);
+        if (slider.getTranslationX() != space - left) slider.setTranslationX(space - left);
+        return space + sheet.getWidth();
+    }
+
+    /** The first view, shown, in {@code group} that draws Wend's glass, or null. */
+    private static View firstGlass(View group) {
+        java.util.ArrayDeque<View> queue = new java.util.ArrayDeque<>();
+        queue.add(group);
+        while (!queue.isEmpty()) {
+            View view = queue.poll();
+            if (!view.isShown()) continue;
+            if (view.getBackground() instanceof Glass) return view;
+            if (view instanceof ViewGroup) {
+                ViewGroup parent = (ViewGroup) view;
+                for (int i = 0; i < parent.getChildCount(); i++) queue.add(parent.getChildAt(i));
+            }
+        }
+        return null;
+    }
+
+    /** The status bar's height over Maps, fullscreen; none in the card. */
+    private static int topInset(View root) {
+        android.view.WindowInsets insets = root.getRootWindowInsets();
+        return insets == null ? 0 : insets.getSystemWindowInsetTop();
     }
 
     /** Whether {@code view} is {@code group} or inside it. */
@@ -523,14 +550,7 @@ final class PanelStyle implements Application.ActivityLifecycleCallbacks {
      * again at times, so this holds on every pass.
      */
     private void themeDivider(View root, View divider, float density) {
-        int color = (int) de.robv.android.xposed.XposedHelpers.callMethod(divider, "getDividerColor");
-        if (color == DIVIDER && recolored.containsKey(divider)) return;
-        if (!recolored.containsKey(divider)) {
-            recolored.put(divider, new int[]{color,
-                    (int) de.robv.android.xposed.XposedHelpers.callMethod(divider, "getDividerThickness"),
-                    (int) de.robv.android.xposed.XposedHelpers.callMethod(divider, "getDividerInsetStart"),
-                    (int) de.robv.android.xposed.XposedHelpers.callMethod(divider, "getDividerInsetEnd")});
-        }
+        if ((int) de.robv.android.xposed.XposedHelpers.callMethod(divider, "getDividerColor") == DIVIDER) return;
         de.robv.android.xposed.XposedHelpers.callMethod(divider, "setDividerColor", DIVIDER);
         de.robv.android.xposed.XposedHelpers.callMethod(divider, "setDividerThickness", 1);
         if (divider.getWidth() >= root.getWidth() * 9 / 10) {
@@ -854,7 +874,6 @@ final class PanelStyle implements Application.ActivityLifecycleCallbacks {
                     int wide = Math.round(HANDLE_WIDTH_DP * density);
                     ViewGroup.LayoutParams size = view.getLayoutParams();
                     if (size != null && w < wide) {
-                        if (!widths.containsKey(view)) widths.put(view, size.width);
                         size.width = wide;
                         view.setLayoutParams(size);
                     }
@@ -940,7 +959,7 @@ final class PanelStyle implements Application.ActivityLifecycleCallbacks {
 
     private void hide(View root, String name) { hold(find(root, name), View.INVISIBLE); }
 
-    /** Holds {@code view} at {@code visibility}, whatever Maps asks, until the styling ends. */
+    /** Holds {@code view} at {@code visibility}, whatever Maps asks, until {@link #release}. */
     private void hold(View view, int visibility) {
         if (view == null) return;
         if (!hidden.containsKey(view)) wanted.put(view, view.getVisibility());
@@ -964,7 +983,7 @@ final class PanelStyle implements Application.ActivityLifecycleCallbacks {
         }
     }
 
-    /** Gives {@code view} {@code background} (null for none), held until the styling ends. */
+    /** Gives {@code view} {@code background} (null for none), held against Maps setting its own. */
     private void paint(View view, Drawable background) {
         remember(view);
         painted.put(view, background);
@@ -981,44 +1000,6 @@ final class PanelStyle implements Application.ActivityLifecycleCallbacks {
         if (view == null) return;
         Before before = styled.remove(view);
         if (before != null) before.restore(view);
-    }
-
-    private void restoreAll() {
-        for (View view : new WeakHashMap<>(hidden).keySet()) release(view);
-        for (Map.Entry<View, Integer> entry : new WeakHashMap<>(widths).entrySet()) {
-            ViewGroup.LayoutParams size = entry.getKey().getLayoutParams();
-            if (size != null) {
-                size.width = entry.getValue();
-                entry.getKey().setLayoutParams(size);
-            }
-        }
-        widths.clear();
-        for (Map.Entry<View, int[]> entry : new WeakHashMap<>(insets).entrySet()) {
-            ViewGroup.LayoutParams size = entry.getKey().getLayoutParams();
-            if (size instanceof ViewGroup.MarginLayoutParams) {
-                int[] was = entry.getValue();
-                ViewGroup.MarginLayoutParams margins = (ViewGroup.MarginLayoutParams) size;
-                margins.setMargins(was[0], was[1], was[2], margins.bottomMargin);
-                entry.getKey().setLayoutParams(margins);
-            }
-        }
-        insets.clear();
-        for (View chip : new java.util.ArrayList<>(tinted)) chip.setLayerType(View.LAYER_TYPE_NONE, null);
-        for (Map.Entry<View, int[]> entry : new WeakHashMap<>(recolored).entrySet()) {
-            de.robv.android.xposed.XposedHelpers.callMethod(entry.getKey(), "setDividerColor", entry.getValue()[0]);
-            de.robv.android.xposed.XposedHelpers.callMethod(entry.getKey(), "setDividerThickness", entry.getValue()[1]);
-            de.robv.android.xposed.XposedHelpers.callMethod(entry.getKey(), "setDividerInsetStart", entry.getValue()[2]);
-            de.robv.android.xposed.XposedHelpers.callMethod(entry.getKey(), "setDividerInsetEnd", entry.getValue()[3]);
-        }
-        recolored.clear();
-        if (menu != null) {
-            menu.reset();
-            menu.setVisibility(View.GONE);
-        }
-        tinted.clear();
-        if (styled.isEmpty()) return;
-        for (Map.Entry<View, Before> entry : new WeakHashMap<>(styled).entrySet()) entry.getValue().restore(entry.getKey());
-        styled.clear();
     }
 
     private static View find(View root, String name) {

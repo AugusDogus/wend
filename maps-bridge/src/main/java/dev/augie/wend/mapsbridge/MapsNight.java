@@ -18,13 +18,13 @@ import org.luckypray.dexkit.query.matchers.MethodMatcher;
 import org.luckypray.dexkit.result.MethodData;
 
 /**
- * Keeps Maps' navigation in its night colors while Maps is in Wend's card. Maps switches its map
+ * Keeps Maps' navigation in its night colors, in Wend's card and fullscreen. Maps switches its map
  * and its guidance screens to day colors in daylight ("Color scheme: Automatic"), and its day
  * screens draw dark text for white panels, which Wend's dark glass ({@link PanelStyle}) makes
  * unreadable. Maps decides in its navigation night mode controller, found by the name it gives
  * itself in its debug dump: its yes-or-no answers (night time, in a tunnel, forced to night) all
- * say yes while Maps is in the card, as if its color scheme were set to Night; in fullscreen Maps
- * decides as before.
+ * say yes, as if its color scheme were set to Night. Fullscreen keeps them too, so the colors
+ * do not change as Maps grows out of the card.
  */
 final class MapsNight {
     private static final String DUMP_NAME = "GmmNavigationNightModeController";
@@ -56,13 +56,13 @@ final class MapsNight {
             if (Modifier.isStatic(method.getModifiers()) || method.getParameterCount() != 0 || method.getReturnType() != boolean.class) continue;
             XposedBridge.hookMethod(method, new XC_MethodHook() {
                 @Override protected void afterHookedMethod(MethodHookParam param) {
-                    if (PanelStyle.inPanel) param.setResult(true);
+                    param.setResult(true);
                 }
             });
             hooked++;
         }
         if (hooked == 0) throw new NoSuchMethodException("Maps' night mode controller " + controller.getName() + " has no yes-or-no answers");
-        Log.i(MapsBridge.TAG, "Maps keeps its night colors in Wend's card (" + controller.getName() + ", " + hooked + " answers)");
+        Log.i(MapsBridge.TAG, "Maps keeps its night colors (" + controller.getName() + ", " + hooked + " answers)");
     }
 
     private static String search(String apk) throws NoSuchMethodException {

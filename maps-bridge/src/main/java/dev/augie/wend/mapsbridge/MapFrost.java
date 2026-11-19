@@ -52,13 +52,6 @@ final class MapFrost {
         if (surface != null) start();
     }
 
-    /** Stops copying, as when Maps leaves Wend's card; shapes draw opaque until it starts again. */
-    static void stop() {
-        running = false;
-        main.removeCallbacks(MapFrost::tick);
-        shown = null;
-    }
-
     /**
      * Draws {@code shape}'s part of the frosted map, cut to {@code path} (in its coordinates).
      *

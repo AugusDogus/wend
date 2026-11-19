@@ -64,8 +64,9 @@ the main one), finding each view by its resource name, which Maps keeps:
   search along the route is hidden like the other map buttons; the route sheet's round buttons
   take the fill Wend's buttons have on glass, as do the trip sheet's close and routes buttons.
 
-When Maps moves to the main display (opened fullscreen), every view gets back what Maps last
-asked of it.
+Fullscreen looks the same, so nothing changes look as Maps grows out of the card or back into it:
+the turn card and search bar sit 12 dp under the status bar, and Maps' left column (the trip
+sheet, and the turn card as wide as it) moves 12 dp in, like the speed box.
 
 ## Adding and removing stops
 
