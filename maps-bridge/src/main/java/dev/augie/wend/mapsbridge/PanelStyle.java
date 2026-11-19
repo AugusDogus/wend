@@ -33,7 +33,7 @@ import java.util.WeakHashMap;
 final class PanelStyle implements Application.ActivityLifecycleCallbacks {
     private static final String MAPS_ACTIVITY = "com.google.android.maps.MapsActivity";
     /** Wend's spacing unit and inner corner radius, in dp. */
-    private static final int SPACE_DP = 12, INNER_RADIUS_DP = 16;
+    private static final int SPACE_DP = 12, INNER_RADIUS_DP = 16, CARD_RADIUS_DP = 28;
     /** Wend's glass, opaque enough to read over the map. */
     private static final int GLASS = 0xF0141828, GLASS_EDGE = 0x2EFFFFFF;
 
@@ -58,8 +58,9 @@ final class PanelStyle implements Application.ActivityLifecycleCallbacks {
     }
 
     private final Map<View, Before> styled = new WeakHashMap<>();
-    /** Widths changed, to put back. */
+    /** Widths and margins changed, to put back. */
     private final Map<View, Integer> widths = new WeakHashMap<>();
+    private final Map<View, int[]> insets = new WeakHashMap<>();
     private final Map<Activity, ViewTreeObserver.OnGlobalLayoutListener> watching = new WeakHashMap<>();
     private boolean logged;
 
@@ -124,6 +125,7 @@ final class PanelStyle implements Application.ActivityLifecycleCallbacks {
             }
             hold(find(root, "search_omnibox_live_view_entry_layout"), View.GONE);
             styleSearch(root, space, density);
+            styleNavigation(root, space, density);
             // The map buttons (layers, compass, directions, location) go: the card is the map alone.
             hide(root, "map_controls_container");
             hide(root, "on_map_secondary_action_button_container");
@@ -184,6 +186,109 @@ final class PanelStyle implements Application.ActivityLifecycleCallbacks {
         }
     }
 
+    /**
+     * Navigation's own shapes in Wend's corners: the turn card a 16 dp continuous shape 12 dp in
+     * from the card's edges (concentric with its 28 dp corners), the trip sheet's top corners the
+     * card's 28 dp, and the speedometer 16 dp. Maps' own colors and contents stay; only the
+     * outlines change, by masking each background through the shape.
+     */
+    private void styleNavigation(View root, int space, float density) {
+        View turnCard = findClass(root, "com.google.android.libraries.geo.navcore.turncard.views.TurnCardContainerLayout");
+        if (turnCard != null && turnCard.getWidth() > 0) {
+            // Measured, as its parents add padding of their own: its top left goes 12 dp from the card's.
+            int[] at = new int[2], origin = new int[2];
+            turnCard.getLocationInWindow(at);
+            root.getLocationInWindow(origin);
+            int left = at[0] - origin[0], top = at[1] - origin[1];
+            int right = origin[0] + root.getWidth() - (at[0] + turnCard.getWidth());
+            ViewGroup.LayoutParams size = turnCard.getLayoutParams();
+            if (size instanceof ViewGroup.MarginLayoutParams && (left != space || top != space || right != space)) {
+                ViewGroup.MarginLayoutParams margins = (ViewGroup.MarginLayoutParams) size;
+                if (!insets.containsKey(turnCard)) {
+                    insets.put(turnCard, new int[]{margins.leftMargin, margins.topMargin, margins.rightMargin});
+                }
+                margins.setMargins(margins.leftMargin + space - left, margins.topMargin + space - top,
+                        margins.rightMargin + space - right, margins.bottomMargin);
+                turnCard.setLayoutParams(margins);
+            }
+            maskWide(turnCard, INNER_RADIUS_DP * density, INNER_RADIUS_DP * density);
+        }
+        // The trip sheet's background is drawn by the slider around it.
+        View slider = find(root, "custom_slider_container");
+        if (slider != null && GuidanceState.guiding) maskWide(slider, CARD_RADIUS_DP * density, 0);
+        View speed = find(root, "speedometer");
+        if (speed != null && speed.getParent() instanceof View) {
+            maskWide((View) speed.getParent(), INNER_RADIUS_DP * density, INNER_RADIUS_DP * density);
+        }
+    }
+
+    /** Masks {@code group} and its descendants nearly as wide as it that draw a background. */
+    private void maskWide(View group, float top, float bottom) {
+        int wide = group.getWidth() * 9 / 10;
+        java.util.ArrayDeque<View> queue = new java.util.ArrayDeque<>();
+        queue.add(group);
+        while (!queue.isEmpty()) {
+            View view = queue.poll();
+            if (view.getWidth() < wide) continue;
+            Drawable background = view.getBackground();
+            if (background != null && !(background instanceof Masked)) {
+                remember(view);
+                view.setBackground(new Masked(background, top, bottom));
+            }
+            if (view instanceof ViewGroup) {
+                ViewGroup parent = (ViewGroup) view;
+                for (int i = 0; i < parent.getChildCount(); i++) queue.add(parent.getChildAt(i));
+            }
+        }
+    }
+
+    private static View findClass(View root, String name) {
+        java.util.ArrayDeque<View> queue = new java.util.ArrayDeque<>();
+        queue.add(root);
+        while (!queue.isEmpty()) {
+            View view = queue.poll();
+            if (view.getClass().getName().equals(name) && view.isShown()) return view;
+            if (view instanceof ViewGroup) {
+                ViewGroup parent = (ViewGroup) view;
+                for (int i = 0; i < parent.getChildCount(); i++) queue.add(parent.getChildAt(i));
+            }
+        }
+        return null;
+    }
+
+    /**
+     * Another drawable cut to continuous corners: drawn into a layer, then kept only inside the
+     * shape, so the cut is antialiased (a clip path is not) and the drawable keeps its colors,
+     * states and ripples.
+     */
+    private static final class Masked extends android.graphics.drawable.DrawableWrapper {
+        private final Paint cut = new Paint(Paint.ANTI_ALIAS_FLAG);
+        private final Path path = new Path();
+        private final float top, bottom;
+
+        Masked(Drawable inside, float top, float bottom) {
+            super(inside);
+            this.top = top;
+            this.bottom = bottom;
+            cut.setXfermode(new android.graphics.PorterDuffXfermode(android.graphics.PorterDuff.Mode.DST_IN));
+        }
+
+        @Override protected void onBoundsChange(Rect bounds) {
+            super.onBoundsChange(bounds);
+            squircle(new RectF(bounds), top, bottom, path);
+        }
+
+        @Override public void draw(Canvas canvas) {
+            Rect bounds = getBounds();
+            int layer = canvas.saveLayer(bounds.left, bounds.top, bounds.right, bounds.bottom, null);
+            super.draw(canvas);
+            canvas.drawPath(path, cut);
+            canvas.restoreToCount(layer);
+        }
+
+        @Override public void getOutline(Outline outline) { outline.setRoundRect(getBounds(), Math.max(top, bottom)); }
+    }
+
     private static View cardAround(View view) {
         for (View at = view; at != null && at.getParent() instanceof View; at = (View) at.getParent()) {
             if (at.getClass().getName().endsWith("CardView")) return at;
@@ -234,6 +339,16 @@ final class PanelStyle implements Application.ActivityLifecycleCallbacks {
             }
         }
         widths.clear();
+        for (Map.Entry<View, int[]> entry : new WeakHashMap<>(insets).entrySet()) {
+            ViewGroup.LayoutParams size = entry.getKey().getLayoutParams();
+            if (size instanceof ViewGroup.MarginLayoutParams) {
+                int[] was = entry.getValue();
+                ViewGroup.MarginLayoutParams margins = (ViewGroup.MarginLayoutParams) size;
+                margins.setMargins(was[0], was[1], was[2], margins.bottomMargin);
+                entry.getKey().setLayoutParams(margins);
+            }
+        }
+        insets.clear();
         if (styled.isEmpty()) return;
         for (Map.Entry<View, Before> entry : new WeakHashMap<>(styled).entrySet()) entry.getValue().restore(entry.getKey());
         styled.clear();
@@ -276,43 +391,83 @@ final class PanelStyle implements Application.ActivityLifecycleCallbacks {
     }
 
     /** Continuous corners (smoothing 0.6) all round {@code r}; see Wend's {@code Squircle}. */
-    static void squircle(RectF r, float radius, Path out) {
+    static void squircle(RectF r, float radius, Path out) { squircle(r, radius, radius, out); }
+
+    /** The same, with the top corners {@code top} and the bottom ones {@code bottom} (0 for square). */
+    static void squircle(RectF r, float top, float bottom, Path out) {
         out.reset();
-        float w = r.width(), h = r.height(), budget = Math.min(w, h) / 2, rad = Math.min(radius, budget), s = .6f;
-        float p = (1 + s) * rad;
-        if (p > budget) {
-            p = budget;
-            s = rad == 0 ? 0 : Math.max(0, p / rad - 1);
+        corners(r, new float[]{top, top, bottom, bottom}, out);
+    }
+
+    /** One continuous corner's measures, as in Wend's {@code Squircle.Corner}. */
+    private static final class Corner {
+        final float r, p, a, b, c, d, measure;
+
+        Corner(float radius, float budget) {
+            float rad = Math.max(0, Math.min(radius, budget)), s = .6f;
+            float extent = (1 + s) * rad;
+            if (extent > budget) {
+                extent = budget;
+                s = rad == 0 ? 0 : Math.max(0, extent / rad - 1);
+            }
+            float m = 90 * (1 - s);
+            float arc = (float) (Math.sin(Math.toRadians(m / 2)) * rad * Math.sqrt(2));
+            float p34 = (float) (rad * Math.tan(Math.toRadians((90 - m) / 4)));
+            float cc = (float) (p34 * Math.cos(Math.toRadians(45 * s)));
+            float dd = (float) (cc * Math.tan(Math.toRadians(45 * s)));
+            float bb = (extent - arc - cc - dd) / 3;
+            r = rad;
+            p = extent;
+            a = 2 * bb;
+            b = bb;
+            c = cc;
+            d = dd;
+            measure = m;
         }
-        float measure = 90 * (1 - s);
-        float arc = (float) (Math.sin(Math.toRadians(measure / 2)) * rad * Math.sqrt(2));
-        float alpha = (90 - measure) / 2;
-        float p34 = (float) (rad * Math.tan(Math.toRadians(alpha / 2)));
-        float beta = 45 * s;
-        float c = (float) (p34 * Math.cos(Math.toRadians(beta))), d = (float) (c * Math.tan(Math.toRadians(beta)));
-        float b = (p - arc - c - d) / 3, a = 2 * b;
-        float x = r.left, y = r.top;
+    }
+
+    /** Clockwise from the top edge: top left, top right, bottom right, bottom left; 0 for a square corner. */
+    private static void corners(RectF r, float[] radii, Path out) {
+        float w = r.width(), h = r.height(), budget = Math.min(w, h) / 2, x = r.left, y = r.top;
+        Corner tl = new Corner(radii[0], budget), tr = new Corner(radii[1], budget);
+        Corner br = new Corner(radii[2], budget), bl = new Corner(radii[3], budget);
         RectF oval = new RectF();
-        out.moveTo(x + w - p, y);
-        out.rCubicTo(a, 0, a + b, 0, a + b + c, d);
-        oval.set(x + w - 2 * rad, y, x + w, y + 2 * rad);
-        out.arcTo(oval, 270 + (90 - measure) / 2, measure, false);
-        out.rCubicTo(d, c, d, b + c, d, a + b + c);
-        out.lineTo(x + w, y + h - p);
-        out.rCubicTo(0, a, 0, a + b, -d, a + b + c);
-        oval.set(x + w - 2 * rad, y + h - 2 * rad, x + w, y + h);
-        out.arcTo(oval, (90 - measure) / 2, measure, false);
-        out.rCubicTo(-c, d, -(b + c), d, -(a + b + c), d);
-        out.lineTo(x + p, y + h);
-        out.rCubicTo(-a, 0, -(a + b), 0, -(a + b + c), -d);
-        oval.set(x, y + h - 2 * rad, x + 2 * rad, y + h);
-        out.arcTo(oval, 90 + (90 - measure) / 2, measure, false);
-        out.rCubicTo(-d, -c, -d, -(b + c), -d, -(a + b + c));
-        out.lineTo(x, y + p);
-        out.rCubicTo(0, -a, 0, -(a + b), d, -(a + b + c));
-        oval.set(x, y, x + 2 * rad, y + 2 * rad);
-        out.arcTo(oval, 180 + (90 - measure) / 2, measure, false);
-        out.rCubicTo(c, -d, b + c, -d, a + b + c, -d);
+        out.moveTo(x + w - tr.p, y);
+        if (tr.r > 0) {
+            out.rCubicTo(tr.a, 0, tr.a + tr.b, 0, tr.a + tr.b + tr.c, tr.d);
+            oval.set(x + w - 2 * tr.r, y, x + w, y + 2 * tr.r);
+            out.arcTo(oval, 270 + (90 - tr.measure) / 2, tr.measure, false);
+            out.rCubicTo(tr.d, tr.c, tr.d, tr.b + tr.c, tr.d, tr.a + tr.b + tr.c);
+        } else {
+            out.lineTo(x + w, y);
+        }
+        out.lineTo(x + w, y + h - br.p);
+        if (br.r > 0) {
+            out.rCubicTo(0, br.a, 0, br.a + br.b, -br.d, br.a + br.b + br.c);
+            oval.set(x + w - 2 * br.r, y + h - 2 * br.r, x + w, y + h);
+            out.arcTo(oval, (90 - br.measure) / 2, br.measure, false);
+            out.rCubicTo(-br.c, br.d, -(br.b + br.c), br.d, -(br.a + br.b + br.c), br.d);
+        } else {
+            out.lineTo(x + w, y + h);
+        }
+        out.lineTo(x + bl.p, y + h);
+        if (bl.r > 0) {
+            out.rCubicTo(-bl.a, 0, -(bl.a + bl.b), 0, -(bl.a + bl.b + bl.c), -bl.d);
+            oval.set(x, y + h - 2 * bl.r, x + 2 * bl.r, y + h);
+            out.arcTo(oval, 90 + (90 - bl.measure) / 2, bl.measure, false);
+            out.rCubicTo(-bl.d, -bl.c, -bl.d, -(bl.b + bl.c), -bl.d, -(bl.a + bl.b + bl.c));
+        } else {
+            out.lineTo(x, y + h);
+        }
+        out.lineTo(x, y + tl.p);
+        if (tl.r > 0) {
+            out.rCubicTo(0, -tl.a, 0, -(tl.a + tl.b), tl.d, -(tl.a + tl.b + tl.c));
+            oval.set(x, y, x + 2 * tl.r, y + 2 * tl.r);
+            out.arcTo(oval, 180 + (90 - tl.measure) / 2, tl.measure, false);
+            out.rCubicTo(tl.c, -tl.d, tl.b + tl.c, -tl.d, tl.a + tl.b + tl.c, -tl.d);
+        } else {
+            out.lineTo(x, y);
+        }
         out.close();
     }
 
