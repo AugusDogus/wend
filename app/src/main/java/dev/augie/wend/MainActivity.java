@@ -49,7 +49,7 @@ public final class MainActivity extends Activity {
         getWindow().addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
         hideSystemBars();
         LinearLayout root = new LinearLayout(this);
-        root.setOrientation(LinearLayout.HORIZONTAL);
+        root.setOrientation(LinearLayout.VERTICAL);
         // The moving background is behind everything; the still gradient shows until its first frame.
         FrameLayout screen = new FrameLayout(this);
         screen.setBackground(Ui.wallpaper());
@@ -58,21 +58,21 @@ public final class MainActivity extends Activity {
         int inset = BuildConfig.WINDOWED_MAPS ? getResources().getDimensionPixelSize(
                 getResources().getIdentifier("status_bar_height", "dimen", "android")) : 0;
         root.setPadding(0, inset, 0, 0);
-        dockCapacity = dockCapacity(this, inset);
+        dockCapacity = dockCapacity(this);
         dock = new Dock(this, AppCatalog.get(this), settings.dockPins(dockCapacity), new Dock.Actions() {
             @Override public void openApp(String packageName) { AppLaunch.open(MainActivity.this, packageName); }
             @Override public void showApps() { MainActivity.this.showApps(); }
             @Override public void showSettings() { MainActivity.this.showSettings(); }
         });
-        root.addView(dock, new LinearLayout.LayoutParams(Ui.dp(this, DockLayout.WIDTH_DP), -1));
-        View dockDivider = new View(this);
-        dockDivider.setBackgroundColor(0x20FFFFFF);
-        root.addView(dockDivider, new LinearLayout.LayoutParams(1, -1));
+        // Glass cards over the moving background: Maps and media side by side, the dock bar below.
+        int margin = Ui.dp(this, Ui.MARGIN_DP);
         content = new LinearLayout(this);
         content.setOrientation(LinearLayout.HORIZONTAL);
-        LinearLayout.LayoutParams body = new LinearLayout.LayoutParams(0, -1, 1);
-        body.leftMargin = 0;
-        root.addView(content, body);
+        content.setPadding(margin, margin, margin, 0);
+        root.addView(content, new LinearLayout.LayoutParams(-1, 0, 1));
+        LinearLayout.LayoutParams bar = new LinearLayout.LayoutParams(-1, Ui.dp(this, DockLayout.BAR_DP));
+        bar.setMargins(margin, Ui.dp(this, Ui.CARD_GAP_DP), margin, margin);
+        root.addView(dock, bar);
         maps = BuildConfig.WINDOWED_MAPS ? new WindowedMaps(this) : new EmbeddedMaps(this, settings::resumeGuidance);
         maps.showOver(background);
         media = new MediaPanel(this, settings::musicApp, this::openMusic, this::openVideo,
@@ -95,12 +95,12 @@ public final class MainActivity extends Activity {
         });
     }
 
-    private static int dockCapacity(Activity activity, int topInset) {
+    private static int dockCapacity(Activity activity) {
         DisplayMetrics real = new DisplayMetrics();
         activity.getWindowManager().getDefaultDisplay().getRealMetrics(real);
-        // The launcher is landscape-only, so the dock spans the display's shorter side.
-        int height = Math.min(real.widthPixels, real.heightPixels) - topInset;
-        return DockLayout.pinCapacity(Math.round(height / real.density));
+        // The launcher is landscape-only, so the dock bar spans the display's longer side.
+        int width = Math.max(real.widthPixels, real.heightPixels);
+        return DockLayout.pinCapacity(Math.round(width / real.density));
     }
 
     private void showApps() {
@@ -189,6 +189,8 @@ public final class MainActivity extends Activity {
         LinearLayout.LayoutParams mediaLayout = new LinearLayout.LayoutParams(0, -1, 100 - percent);
         boolean mapsOnRight = settings.mapSide() == LauncherSettings.MapSide.RIGHT;
         maps.setInnerCorners(mapsOnRight);
+        // The two cards keep a gap between them, where the background shows.
+        (mapsOnRight ? mapLayout : mediaLayout).leftMargin = Ui.dp(this, Ui.CARD_GAP_DP);
         if (mapsOnRight) {
             content.addView(media, mediaLayout);
             content.addView(maps, mapLayout);

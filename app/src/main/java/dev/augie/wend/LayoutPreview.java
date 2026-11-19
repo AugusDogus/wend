@@ -18,8 +18,8 @@ import java.util.Collections;
 import java.util.List;
 
 /**
- * A small drawing of the car screen: the dock with its pinned icons, the media panel and the
- * map. When the map side or width changes, the map slides and resizes into place and the
+ * A small drawing of the car screen: the media and map cards and the dock bar with its pinned
+ * icons below them. When the map side or width changes, the map slides and resizes into place and the
  * media panel is revealed around it, so the change reads before the sheet is closed.
  * Geometry is in screen dp (853 x 480 on the PX6) and scaled to the view; it never mirrors,
  * because Left and Right are physical positions in the car.
@@ -28,9 +28,12 @@ import java.util.List;
 final class LayoutPreview extends View {
     private static final float SCREEN_W = 853.33f;
     private static final float SCREEN_H = 480;
-    private static final float CONTENT_X = DockLayout.WIDTH_DP + 1;
-    private static final float CONTENT_W = SCREEN_W - CONTENT_X;
-    private static final float MAP_CORNER = 14;
+    private static final float CONTENT_X = Ui.MARGIN_DP;
+    private static final float CONTENT_W = SCREEN_W - 2 * Ui.MARGIN_DP;
+    /** The cards' top and bottom: inside the screen's margin, above the dock bar. */
+    private static final float CARD_TOP = Ui.MARGIN_DP;
+    private static final float CARD_BOTTOM = SCREEN_H - Ui.MARGIN_DP - DockLayout.BAR_DP - Ui.CARD_GAP_DP;
+    private static final float BAR_TOP = SCREEN_H - Ui.MARGIN_DP - DockLayout.BAR_DP;
     static final int MORPH_MS = 280;
     // Ease-in-out: the map travels across the screen rather than entering or leaving it.
     private static final TimeInterpolator EASE_IN_OUT = new PathInterpolator(0.65f, 0, 0.35f, 1);
@@ -40,7 +43,6 @@ final class LayoutPreview extends View {
     private final Paint icon = new Paint(Paint.ANTI_ALIAS_FLAG | Paint.FILTER_BITMAP_FLAG);
     private final Path path = new Path();
     private final RectF rect = new RectF();
-    private final float[] radii = new float[8];
     private List<Bitmap> dockIcons = Collections.emptyList();
     /** 0 places the map against the dock, 1 against the screen's right edge. */
     private float side;
@@ -60,7 +62,7 @@ final class LayoutPreview extends View {
         describe(side, width);
     }
 
-    /** The installed dock apps' icons, top to bottom. */
+    /** The installed dock apps' icons, left to right. */
     void setDockIcons(List<Bitmap> icons) {
         dockIcons = new ArrayList<>(icons);
         invalidate();
@@ -97,17 +99,14 @@ final class LayoutPreview extends View {
         return side == LauncherSettings.MapSide.RIGHT ? 1 : 0;
     }
 
-    /** The map's width in screen dp for its share of the space beside the dock. */
-    static float mapWidth(float share) { return share * CONTENT_W; }
+    /** The map card's width in screen dp: its share of the row, less the gap between the cards. */
+    static float mapWidth(float share) { return share * (CONTENT_W - Ui.CARD_GAP_DP); }
 
     /**
-     * The map's left edge in screen dp. {@code side} is 0 against the dock and 1 against the
-     * screen's right edge; values between are frames of the slide.
+     * The map's left edge in screen dp. {@code side} is 0 at the row's left end and 1 at its
+     * right end; values between are frames of the slide.
      */
     static float mapStart(float side, float share) { return CONTENT_X + side * (CONTENT_W - mapWidth(share)); }
-
-    /** 0 for a square corner against the dock or screen edge, 1 once the media gap is 24 dp wide. */
-    static float cornerRoundness(float gap) { return Math.max(0, Math.min(1, gap / 24)); }
 
     private void describe(LauncherSettings.MapSide side, LauncherSettings.MapWidth width) {
         setContentDescription(getContext().getString(side == LauncherSettings.MapSide.RIGHT
@@ -136,11 +135,11 @@ final class LayoutPreview extends View {
         canvas.drawRect(0, 0, getWidth(), getHeight(), fill);
         canvas.restore();
         fill.setShader(null);
-        drawDock(canvas, unit);
+        drawDock(canvas);
         float mapW = mapWidth(share);
         float mapX = mapStart(side, share);
-        drawMedia(canvas, CONTENT_X, mapX);
-        drawMedia(canvas, mapX + mapW, CONTENT_X + CONTENT_W);
+        drawMedia(canvas, CONTENT_X, mapX - Ui.CARD_GAP_DP);
+        drawMedia(canvas, mapX + mapW + Ui.CARD_GAP_DP, CONTENT_X + CONTENT_W);
         drawMap(canvas, mapX, mapW, unit);
         canvas.restore();
         stroke.setStrokeWidth(unit);
@@ -150,74 +149,77 @@ final class LayoutPreview extends View {
         canvas.restore();
     }
 
-    private void drawDock(Canvas canvas, float unit) {
-        fill.setColor(0xFF15242E);
-        canvas.drawRect(0, 0, DockLayout.WIDTH_DP, SCREEN_H, fill);
-        fill.setColor(0x20FFFFFF);
-        canvas.drawRect(DockLayout.WIDTH_DP, 0, DockLayout.WIDTH_DP + Math.max(1, unit), SCREEN_H, fill);
-        float center = DockLayout.WIDTH_DP / 2f;
-        // Clock and date.
-        fill.setColor(0xCCF1F6FB);
-        bar(canvas, center - 17, 15, 34, 13);
-        fill.setColor(0x80A8B9CC);
-        bar(canvas, center - 12, 47, 24, 8);
-        // Pins and Apps are centered between the date and the Settings button, as in Dock.
-        float top = DockLayout.CLOCK_DP + DockLayout.DATE_DP;
-        float bottom = SCREEN_H - DockLayout.BOTTOM_PADDING_DP - DockLayout.SLOT_DP;
-        int slots = dockIcons.size() + 1;
-        float y = top + (bottom - top - slots * DockLayout.SLOT_DP) / 2 + DockLayout.GAP_DP;
-        float size = DockLayout.BUTTON_DP - 8; // Dock icons sit inside 4 dp of button padding.
-        float left = center - size / 2;
-        for (Bitmap bitmap : dockIcons) {
-            rect.set(left, y + 4, left + size, y + 4 + size);
-            canvas.drawBitmap(bitmap, null, rect, icon);
-            y += DockLayout.SLOT_DP;
-        }
-        fill.setColor(0xCCF1F6FB);
-        for (int row = 0; row < 3; row++) {
-            for (int column = 0; column < 3; column++) {
-                canvas.drawCircle(center - 7 + column * 7, y + 17 + row * 7, 2.2f, fill);
-            }
-        }
-        float settings = bottom + DockLayout.GAP_DP + DockLayout.BUTTON_DP / 2f;
-        stroke.setColor(0xCCF1F6FB);
-        stroke.setStrokeWidth(2.5f);
-        canvas.drawLine(center - 10, settings - 5, center + 10, settings - 5, stroke);
-        canvas.drawLine(center - 10, settings + 5, center + 10, settings + 5, stroke);
+    private void glass(Canvas canvas, float left, float top, float right, float bottom) {
+        rect.set(left, top, right, bottom);
+        fill.setColor(Ui.GLASS);
+        canvas.drawRoundRect(rect, Ui.CARD_RADIUS_DP, Ui.CARD_RADIUS_DP, fill);
     }
 
-    /** The media panel's text and controls, revealed within whatever width it has. */
+    private void drawDock(Canvas canvas) {
+        glass(canvas, CONTENT_X, BAR_TOP, CONTENT_X + CONTENT_W, BAR_TOP + DockLayout.BAR_DP);
+        float middle = BAR_TOP + DockLayout.BAR_DP / 2f;
+        // Pins and Apps from the left, as in Dock.
+        float size = DockLayout.BUTTON_DP - 8; // Dock icons sit inside 4 dp of button padding.
+        float x = CONTENT_X + DockLayout.PADDING_DP + DockLayout.GAP_DP;
+        for (Bitmap bitmap : dockIcons) {
+            rect.set(x + 4, middle - size / 2, x + 4 + size, middle + size / 2);
+            canvas.drawBitmap(bitmap, null, rect, icon);
+            x += DockLayout.SLOT_DP;
+        }
+        fill.setColor(0xCCF1F6FB);
+        float center = x + DockLayout.BUTTON_DP / 2f;
+        for (int row = 0; row < 3; row++) {
+            for (int column = 0; column < 3; column++) {
+                canvas.drawCircle(center - 7 + column * 7, middle - 7 + row * 7, 2.2f, fill);
+            }
+        }
+        // Settings, then the clock and date at the right end.
+        float right = CONTENT_X + CONTENT_W - DockLayout.PADDING_DP;
+        float settings = right - DockLayout.CLOCK_DP - DockLayout.BUTTON_DP / 2f;
+        stroke.setColor(0xCCF1F6FB);
+        stroke.setStrokeWidth(2.5f);
+        canvas.drawLine(settings - 10, middle - 5, settings + 10, middle - 5, stroke);
+        canvas.drawLine(settings - 10, middle + 5, settings + 10, middle + 5, stroke);
+        fill.setColor(0xCCF1F6FB);
+        bar(canvas, right - 56, middle - 14, 56, 15);
+        fill.setColor(0x80A8B9CC);
+        bar(canvas, right - 44, middle + 6, 44, 8);
+    }
+
+    /** The media card, its art, text and controls centered, revealed within whatever width it has. */
     private void drawMedia(Canvas canvas, float start, float end) {
         if (end - start < 1) return;
+        glass(canvas, start, CARD_TOP, end, CARD_BOTTOM);
         canvas.save();
-        canvas.clipRect(start, 0, end, SCREEN_H);
-        // Sized for the panel's settled width, so a sliding map reveals it instead of squeezing it.
-        float x = start + 18;
-        float width = (1 - share) * CONTENT_W - 36;
+        canvas.clipRect(start, CARD_TOP, end, CARD_BOTTOM);
+        // Sized for the card's settled width, so a sliding map reveals it instead of squeezing it.
+        float width = (1 - share) * (CONTENT_W - Ui.CARD_GAP_DP);
+        float center = start + width / 2;
+        fill.setColor(0x33F1F6FB);
+        rect.set(center - 56, 70, center + 56, 182);
+        canvas.drawRoundRect(rect, 14, 14, fill);
         fill.setColor(0xD9F1F6FB);
-        bar(canvas, x, 196, width * 0.72f, 22);
+        bar(canvas, center - width * 0.3f, 198, width * 0.6f, 18);
         fill.setColor(0x80A8B9CC);
-        bar(canvas, x, 232, width * 0.9f, 14);
+        bar(canvas, center - width * 0.22f, 224, width * 0.44f, 11);
+        fill.setColor(0x4DF1F6FB);
+        bar(canvas, start + 28, 252, width - 56, 3);
         fill.setColor(0x99F1F6FB);
-        for (int i = 0; i < 3; i++) canvas.drawCircle(x + width * (0.17f + 0.33f * i), 290, 11, fill);
-        fill.setColor(0xFF1C2D40);
-        rect.set(x, 330, x + width, 376);
-        canvas.drawRoundRect(rect, 12, 12, fill);
-        fill.setColor(0xB384BFFF);
-        bar(canvas, x + width / 2 - 55, 347, 110, 12);
+        canvas.drawCircle(center - 52, 286, 9, fill);
+        canvas.drawCircle(center + 52, 286, 9, fill);
+        fill.setColor(0xF2F1F6FB);
+        canvas.drawCircle(center, 286, 20, fill);
+        fill.setColor(0x26FFFFFF);
+        rect.set(center - width * 0.3f, 330, center + width * 0.3f, 362);
+        canvas.drawRoundRect(rect, 16, 16, fill);
         canvas.restore();
     }
 
     private void drawMap(Canvas canvas, float x, float width, float unit) {
-        // Only corners facing the media panel are rounded; edges against the dock or the
-        // screen stay square, as in the launcher.
-        float before = cornerRoundness(x - CONTENT_X);
-        float after = cornerRoundness(CONTENT_X + CONTENT_W - x - width);
-        radii[0] = radii[1] = radii[6] = radii[7] = MAP_CORNER * before;
-        radii[2] = radii[3] = radii[4] = radii[5] = MAP_CORNER * after;
-        rect.set(x, 0, x + width, SCREEN_H);
+        // A card, rounded on all four corners, as in the launcher.
+        rect.set(x, CARD_TOP, x + width, CARD_BOTTOM);
         path.reset();
-        path.addRoundRect(rect, radii, Path.Direction.CW);
+        path.addRoundRect(rect, Ui.CARD_RADIUS_DP, Ui.CARD_RADIUS_DP, Path.Direction.CW);
         canvas.save();
         canvas.clipPath(path);
         fill.setColor(0xFF223C3F);

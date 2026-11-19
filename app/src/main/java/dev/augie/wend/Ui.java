@@ -30,6 +30,13 @@ final class Ui {
     /** A settings card on sheet glass, and the hairlines between its rows. */
     static final int CARD = 0x14FFFFFF;
     static final int DIVIDER = 0x17FFFFFF;
+    /**
+     * The home screen's cards (Maps and media) and its bar float over the moving background:
+     * this far from the screen's edges and from each other, with these corners.
+     */
+    static final int MARGIN_DP = 10, CARD_GAP_DP = 10, CARD_RADIUS_DP = 20;
+    /** A card's frosted glass over the background: a dark tint and a faint light edge. */
+    static final int GLASS = 0x590A0E1C, GLASS_EDGE = 0x24FFFFFF;
     /** Controls that cannot be used right now keep their place at this opacity. */
     static final float DISABLED_ALPHA = 0.38f;
 
@@ -45,6 +52,13 @@ final class Ui {
         GradientDrawable drawable = new GradientDrawable();
         drawable.setColor(color);
         drawable.setCornerRadius(dp(context, radius));
+        return drawable;
+    }
+
+    /** A card of frosted glass with {@link #CARD_RADIUS_DP} corners. */
+    static GradientDrawable glass(Context context) {
+        GradientDrawable drawable = surface(context, GLASS, CARD_RADIUS_DP);
+        drawable.setStroke(Math.max(1, dp(context, 1) / 2), GLASS_EDGE);
         return drawable;
     }
 

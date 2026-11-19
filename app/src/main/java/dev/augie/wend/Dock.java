@@ -14,8 +14,9 @@ import java.util.HashMap;
 import java.util.Map;
 
 /**
- * The launcher's left column: the clock and date, the pinned apps, then the fixed Apps and
- * Settings buttons. Pins draw the catalog's cached icons and follow installs, removals and
+ * The launcher's bar along the bottom of the screen, a glass card like the panels above it: the
+ * pinned apps and the fixed Apps button on the left, the fixed Settings button and the clock and
+ * date on the right. Pins draw the catalog's cached icons and follow installs, removals and
  * pin changes live. A pin whose app is not installed is skipped here but stays stored. If the
  * app list cannot load, the pins come from PackageManager instead (see AppCatalog.pinnedApp).
  */
@@ -42,34 +43,38 @@ final class Dock extends LinearLayout implements AppCatalog.Listener {
         this.catalog = catalog;
         this.actions = actions;
         this.pins = pins;
-        setOrientation(VERTICAL);
-        setGravity(Gravity.CENTER_HORIZONTAL);
-        setPadding(Ui.dp(context, 6), 0, Ui.dp(context, 6), Ui.dp(context, DockLayout.BOTTOM_PADDING_DP));
-        // Dark glass over the moving background, so the clock and icons keep their contrast.
-        setBackgroundColor(0x59000000);
+        setOrientation(HORIZONTAL);
+        setGravity(Gravity.CENTER_VERTICAL);
+        int padding = Ui.dp(context, DockLayout.PADDING_DP);
+        setPadding(padding, 0, padding, 0);
+        setBackground(Ui.glass(context));
+        slots = new LinearLayout(context);
+        slots.setOrientation(HORIZONTAL);
+        slots.setGravity(Gravity.CENTER_VERTICAL);
+        addView(slots, new LayoutParams(-2, -1));
+        addView(Ui.iconButton(context, Ui.Icon.APPS, "Apps", actions::showApps), slot());
+        addView(new View(context), new LayoutParams(0, 1, 1));
+        addView(Ui.iconButton(context, Ui.Icon.SETTINGS, "Settings", actions::showSettings), slot());
+        LinearLayout time = new LinearLayout(context);
+        time.setOrientation(VERTICAL);
+        time.setGravity(Gravity.CENTER_VERTICAL | Gravity.END);
         TextClock clock = new TextClock(context);
-        if (BuildConfig.WINDOWED_MAPS) clock.setVisibility(View.GONE);
         clock.setFormat12Hour("h:mm");
         clock.setFormat24Hour("HH:mm");
         clock.setTextColor(Ui.TEXT);
-        clock.setTextSize(18);
-        clock.setGravity(Gravity.CENTER);
-        addView(clock, new LayoutParams(-1, Ui.dp(context, DockLayout.CLOCK_DP)));
+        clock.setTextSize(22);
+        clock.setTypeface(Ui.medium());
+        clock.setGravity(Gravity.END);
+        time.addView(clock, new LayoutParams(-1, -2));
         TextClock date = new TextClock(context);
-        date.setFormat12Hour("EEE d");
-        date.setFormat24Hour("EEE d");
+        date.setFormat12Hour("EEE d MMM");
+        date.setFormat24Hour("EEE d MMM");
         date.setTextColor(Ui.MUTED);
         date.setTextSize(12);
-        date.setGravity(Gravity.CENTER);
-        addView(date, new LayoutParams(-1, Ui.dp(context, DockLayout.DATE_DP)));
-        addView(new View(context), new LayoutParams(1, 0, 1));
-        slots = new LinearLayout(context);
-        slots.setOrientation(VERTICAL);
-        slots.setGravity(Gravity.CENTER_HORIZONTAL);
-        addView(slots, new LayoutParams(-1, -2));
-        addView(Ui.iconButton(context, Ui.Icon.APPS, "Apps", actions::showApps), slot());
-        addView(new View(context), new LayoutParams(1, 0, 1));
-        addView(Ui.iconButton(context, Ui.Icon.SETTINGS, "Settings", actions::showSettings), slot());
+        date.setGravity(Gravity.END);
+        time.addView(date, new LayoutParams(-1, -2));
+        if (BuildConfig.WINDOWED_MAPS) time.setVisibility(View.GONE);
+        addView(time, new LayoutParams(Ui.dp(context, DockLayout.CLOCK_DP), -1));
         catalog.addListener(this);
         render();
     }
@@ -133,7 +138,7 @@ final class Dock extends LinearLayout implements AppCatalog.Listener {
     private LayoutParams slot() {
         int size = Ui.dp(getContext(), DockLayout.BUTTON_DP);
         LayoutParams layout = new LayoutParams(size, size);
-        layout.topMargin = Ui.dp(getContext(), DockLayout.GAP_DP);
+        layout.leftMargin = Ui.dp(getContext(), DockLayout.GAP_DP);
         return layout;
     }
 }

@@ -138,8 +138,8 @@ final class EmbeddedMaps extends MapPanel {
     private boolean pictureInPictureChecked;
     private final LinearLayout status;
     private final TextView message;
-    private View topCorner;
-    private View bottomCorner;
+    /** The masks that round the panel's corners over Maps' own surface. */
+    private final java.util.List<View> corners = new java.util.ArrayList<>();
 
     /** @param resumesGuidance the "resume after Maps restarts" setting, read when Maps' process dies */
     EmbeddedMaps(Activity context, BooleanSupplier resumesGuidance) {
@@ -891,24 +891,19 @@ final class EmbeddedMaps extends MapPanel {
         }
     }
 
+    /** The panel is a card: all four corners are rounded, wherever it sits. */
     @Override void setInnerCorners(boolean mapsOnRight) {
-        float radius = Ui.dp(getContext(), 20);
-        GradientDrawable background = Ui.surface(getContext(), Ui.PANEL, 0);
-        background.setCornerRadii(mapsOnRight
-                ? new float[]{radius, radius, 0, 0, 0, 0, radius, radius}
-                : new float[]{0, 0, radius, radius, radius, radius, 0, 0});
-        setBackground(background);
-        if (topCorner != null) removeView(topCorner);
-        if (bottomCorner != null) removeView(bottomCorner);
-        topCorner = addCorner(mapsOnRight ? MapCornerMask.Corner.TOP_LEFT : MapCornerMask.Corner.TOP_RIGHT);
-        bottomCorner = addCorner(mapsOnRight ? MapCornerMask.Corner.BOTTOM_LEFT : MapCornerMask.Corner.BOTTOM_RIGHT);
+        setBackground(Ui.surface(getContext(), Ui.PANEL, Ui.CARD_RADIUS_DP));
+        for (View corner : corners) removeView(corner);
+        corners.clear();
+        for (MapCornerMask.Corner corner : MapCornerMask.Corner.values()) corners.add(addCorner(corner));
     }
 
     @Override void showOver(MovingBackground behind) { background = behind; }
 
     private View addCorner(MapCornerMask.Corner corner) {
         View mask = new MapCornerMask(getContext(), corner, null, background);
-        int size = Ui.dp(getContext(), 20);
+        int size = Ui.dp(getContext(), Ui.CARD_RADIUS_DP);
         addView(mask, new LayoutParams(size, size, corner.gravity));
         return mask;
     }

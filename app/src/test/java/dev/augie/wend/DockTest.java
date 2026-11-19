@@ -46,7 +46,7 @@ public class DockTest {
 
     @Test @Config(qualifiers = "hdpi")
     public void aFullDockFitsThePx6ScreenWith48dpTargets() {
-        int capacity = DockLayout.pinCapacity(480);
+        int capacity = DockLayout.pinCapacity(853);
         List<String> packages = new ArrayList<>();
         for (int i = 0; i < capacity; i++) {
             String packageName = "com.app" + i + ".launcher";
@@ -54,11 +54,12 @@ public class DockTest {
             packages.add(packageName);
         }
         Dock dock = dock(TestApps.loadedCatalog(context), DockPins.parse(String.join(",", packages), capacity));
-        int height = Ui.dp(context, 480);
+        // The bar spans the 853 dp screen inside its margins.
+        int width = Ui.dp(context, 853 - 2 * Ui.MARGIN_DP), height = Ui.dp(context, DockLayout.BAR_DP);
 
-        dock.measure(View.MeasureSpec.makeMeasureSpec(Ui.dp(context, DockLayout.WIDTH_DP), View.MeasureSpec.EXACTLY),
+        dock.measure(View.MeasureSpec.makeMeasureSpec(width, View.MeasureSpec.EXACTLY),
                 View.MeasureSpec.makeMeasureSpec(height, View.MeasureSpec.EXACTLY));
-        dock.layout(0, 0, dock.getMeasuredWidth(), height);
+        dock.layout(0, 0, width, height);
 
         List<View> buttons = imageButtons(dock);
         assertEquals(capacity + 2, buttons.size());
@@ -69,9 +70,12 @@ public class DockTest {
         }
         View settings = buttons.get(buttons.size() - 1);
         assertEquals("Settings", settings.getContentDescription());
-        int contentBottom = height - dock.getPaddingBottom();
-        assertTrue("Settings ends at " + settings.getBottom() + " px, below the dock's content at " + contentBottom,
-                settings.getBottom() <= contentBottom);
+        int contentRight = width - dock.getPaddingRight();
+        assertTrue("Settings ends at " + settings.getRight() + " px, past the dock's content at " + contentRight,
+                settings.getRight() <= contentRight);
+        View lastPin = buttons.get(buttons.size() - 3), apps = buttons.get(buttons.size() - 2);
+        assertTrue("Apps follows the last pin without overlapping it", apps.getLeft() >= lastPin.getRight());
+        assertTrue("Apps stays left of Settings", apps.getRight() <= settings.getLeft());
     }
 
     private Dock dock(AppCatalog catalog, DockPins pins) {

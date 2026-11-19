@@ -13,6 +13,17 @@ None of this has run on the PX6. Validation happened per lane on Android 10
 emulators (1280 x 720, 240 dpi); [Validation scope](#validation-scope) says what was
 checked before the merge, on the merged build, and for the review fixes.
 
+## Cards and bar
+
+Since 2026-11-18 the home screen is laid out like VIVID Car Launcher's: Maps and the media
+panel are separate cards with 20 dp corners, 10 dp from the screen's edges and from each
+other, and the dock is a bar of the same glass along the bottom. The moving background shows
+around and between them. The media card and the bar are frosted glass (`Ui.glass`: a 35% dark
+navy tint with a faint light edge); Maps' card is rounded on all four corners by masks that
+copy the background's pixels over Maps' surface. The settings preview (`LayoutPreview`) draws
+the same layout. Maps itself turns dark with its own setting (Settings > Theme > Always in
+dark theme), which Maps keeps; Wend does not change it.
+
 ## Moving background
 
 Behind the home screen, NEAT's default animated gradient (FireCMS's NEAT, MIT + Commons Clause;
@@ -200,8 +211,9 @@ Evidence (git-ignored): `build/evidence/app-catalog/` and `build/evidence/drawer
 
 ## Configurable dock
 
-The dock column is `Dock`: the clock and date, the pinned apps, then the fixed Apps
-and Settings buttons. Pins are a `DockPins` value: an ordered list of distinct, valid
+The dock is `Dock`, a glass bar along the bottom of the screen: the pinned apps and the
+fixed Apps button on the left, then the fixed Settings button and the clock and date on
+the right. Pins are a `DockPins` value: an ordered list of distinct, valid
 package names (two or more dot-separated segments, each starting with a letter).
 
 - Default: `BuildConfig.MAPS_PACKAGE`, then `com.spotify.music`.
@@ -209,9 +221,10 @@ package names (two or more dot-separated segments, each starting with a letter).
   A missing key means the defaults; an empty string is a dock the user emptied.
   Invalid names, repeats and pins past the capacity are dropped and logged; a value
   of the wrong type is logged and reads as the defaults.
-- Capacity: `DockLayout.pinCapacity` takes the display's shorter side in dp. The
-  clock (42), date (22), bottom padding (4), Apps and Settings (52 each: a 48 dp target
-  plus a 4 dp gap) leave 308 of 480 dp, so five 52 dp slots fit on the PX6.
+- Capacity: `DockLayout.pinCapacity` takes the display's longer side in dp. The
+  screen's margins (10 each), the bar's padding (8 each), the clock and date (96), Apps
+  and Settings (56 each: a 48 dp target plus an 8 dp gap) leave 609 of 853 dp, so ten
+  56 dp slots fit on the PX6.
 - Icons come from `AppCatalog.pinnedApp`, so the dock follows installs, removals and
   pin changes live. A pin whose app is not installed (or not in the main profile) is
   skipped in the dock but stays stored, and comes back in place when the app is

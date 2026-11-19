@@ -61,8 +61,8 @@ final class MediaPanel extends LinearLayout {
         sessions = context.getSystemService(MediaSessionManager.class);
         setOrientation(VERTICAL);
         setGravity(Gravity.CENTER_VERTICAL);
-        setBackgroundColor(android.graphics.Color.TRANSPARENT);
-        int padding = Ui.dp(context, 12);
+        setBackground(Ui.glass(context));
+        int padding = Ui.dp(context, 16);
         setPadding(padding, padding, padding, padding);
         video = new EmbeddedVideo(context, openVideo, () -> {
             if (!started) unsubscribe();
