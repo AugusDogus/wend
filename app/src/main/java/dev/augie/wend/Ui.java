@@ -31,10 +31,15 @@ final class Ui {
     static final int CARD = 0x14FFFFFF;
     static final int DIVIDER = 0x17FFFFFF;
     /**
-     * The home screen's cards (Maps and media) and its bar float over the moving background:
-     * this far from the screen's edges and from each other, with these corners.
+     * The home screen's one spacing unit and its two corner radii. Cards (Maps, media) and the dock
+     * bar sit {@link #SPACE_DP} from the screen's edges and from each other and keep it as their
+     * inner padding; containers have continuous corners of {@link #CARD_RADIUS_DP}, and whatever
+     * sits inside one, inset by the padding, {@link #INNER_RADIUS_DP}: the same curve, concentric.
      */
-    static final int MARGIN_DP = 12, CARD_GAP_DP = 12, CARD_RADIUS_DP = 24;
+    static final int SPACE_DP = 12, CARD_RADIUS_DP = 28, INNER_RADIUS_DP = CARD_RADIUS_DP - SPACE_DP;
+    static final int MARGIN_DP = SPACE_DP, CARD_GAP_DP = SPACE_DP;
+    /** A free-standing app icon's corner radius as a share of its size, as Apple's icons have it. */
+    static final float ICON_CORNER = .2237f;
     /** A card's frosted glass over the background: a deep tint that reads as a panel, and a faint light edge. */
     static final int GLASS = 0x9E0B0D1E, GLASS_EDGE = 0x2EFFFFFF;
     /** Controls that cannot be used right now keep their place at this opacity. */
