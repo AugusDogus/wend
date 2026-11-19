@@ -34,23 +34,30 @@ Since 2026-11-18 the home screen is laid out like VIVID Car Launcher's, to one s
 - **Surfaces in cards**: Maps' card and the live video's card sit over separate surfaces, so their
   corners are masks (`MapCornerMask`) sized to the curve's reach (1.6 × the radius) that copy the
   moving background's pixels there through the squircle, antialiased, and for the video, the
-  card's glass over them. (The masks' glass is within a few levels of the card's own.)
+  card's glass over them. Each frame carries its own time (`eglPresentationTimeANDROID`), and a
+  mask draws the copy from the frame the background view shows, so it never runs a frame ahead;
+  around the video the masks then match the card's glass to within 2 or 3 levels.
 
-The dock bar is 72 dp tall (a 48 dp icon and the padding above and below): pins on the left,
-each cut to the inner radius, and the clock and date on the right. It has no Apps or Settings
-button: a short grab handle at its top center (a tap opens the drawer) and a swipe up anywhere
-on the bar open the app drawer, a sheet that rises from it, and Settings is the button at the
-right of the drawer's search field. The pins keep to the bar's left half, clear of the handle:
-six on the PX6.
+The dock bar is 72 dp tall (a 48 dp icon and the padding above and below): the clock and date
+left-aligned at its left end, Settings at its right end (its glyph, not its touch target, on the
+padding line, as the clock's text is), and the pins centered between two 112 dp ends, each cut to
+the inner radius: nine on the PX6. A short grab handle in its top padding shows the drawer is under
+it: a swipe up anywhere on the bar draws the drawer up under the finger (`BottomSheet.follow`), and
+it settles open past a quarter of the way or on a flick up (`SheetDrag.releaseRising`). Services
+that cannot swipe open it with the bar's "All apps" action. The drawer's search field has 16 dp
+under it, and the settings sheet has no close button, as the drawer has none: dragging it down,
+Back, a tap outside and Home close it.
 
-The media card is a centered player: 112 dp art (the music app's icon on a faint tile when there
-is none), a one-line title and the artist, a progress line (`MediaProgress`, moved along once a
-second while a track plays and hidden when the session gives no length), skip buttons around a
-round white play button, and a pill with the music app's icon and name that opens it. A paused
-video's card steps aside while another app plays, so the card shows one thing at a time; with a
-video card at its top the art and line make way for it. It fits the PX6's 372 dp card. The
-settings preview (`LayoutPreview`) draws the same layout. Maps itself turns dark with its own
-setting (Settings > Theme > Always in dark theme), which Maps keeps; Wend does not change it.
+The media card is a player on the card's 12 dp grid: the picture (the track's art, square and
+centered, or a music note on a faint tile; or the video, filling its box and cropped evenly as its
+still is) takes whatever height the rest leaves, so every gap is one spacing unit: picture, title
+and artist (4 dp apart, a pair), the progress line (`MediaProgress`, moved along once a second while
+a track plays and kept as space when the session gives no length), the three controls spread
+evenly across the card with the round white play button in the middle, and a capsule with the
+music app's icon and name that opens it. A paused video's card steps aside while another app
+plays, so the card shows one thing at a time. The settings preview (`LayoutPreview`) draws the
+same layout. Maps itself turns dark with its own setting (Settings > Theme > Always in dark
+theme), which Maps keeps; Wend does not change it.
 
 ## Moving background
 
@@ -236,8 +243,8 @@ Evidence (git-ignored): `build/evidence/app-catalog/` and `build/evidence/drawer
 
 ## Configurable dock
 
-The dock is `Dock`, a glass bar along the bottom of the screen: the pinned apps on the left
-and the clock and date on the right; a swipe up or its grab handle opens the drawer. Pins are a `DockPins` value: an ordered list of distinct, valid
+The dock is `Dock`, a glass bar along the bottom of the screen: the clock and date on the
+left, the pinned apps centered, Settings on the right; a swipe up draws the drawer up. Pins are a `DockPins` value: an ordered list of distinct, valid
 package names (two or more dot-separated segments, each starting with a letter).
 
 - Default: `BuildConfig.MAPS_PACKAGE`, then `com.spotify.music`.
@@ -246,9 +253,9 @@ package names (two or more dot-separated segments, each starting with a letter).
   Invalid names, repeats and pins past the capacity are dropped and logged; a value
   of the wrong type is logged and reads as the defaults.
 - Capacity: `DockLayout.pinCapacity` takes the display's longer side in dp. Inside the
-  screen's margins and the bar's padding (12 each) the bar has 805 of 853 dp; the pins keep
-  to its left half, clear of the 48 dp handle and a 12 dp gap, so six 48 dp icons with 12 dp
-  between them fit on the PX6.
+  screen's margins and the bar's padding (12 each) the bar has 805 of 853 dp; two 112 dp ends
+  and a 12 dp gap beside each leave 557, so nine 48 dp icons with 12 dp between them fit on
+  the PX6.
 - Icons come from `AppCatalog.pinnedApp`, so the dock follows installs, removals and
   pin changes live. A pin whose app is not installed (or not in the main profile) is
   skipped in the dock but stays stored, and comes back in place when the app is
