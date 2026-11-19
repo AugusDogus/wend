@@ -33,6 +33,9 @@ final class MediaPanel extends LinearLayout {
     private final TextView title;
     private final TextView artist;
     private final TextView openApp;
+    private final MediaProgress progress;
+    /** Moves the progress line along once a second while a track plays. */
+    private final Runnable tick = this::tick;
     private final ImageButton previous;
     private final ImageButton play;
     private final ImageButton next;
@@ -60,7 +63,8 @@ final class MediaPanel extends LinearLayout {
         this.musicApp = musicApp;
         sessions = context.getSystemService(MediaSessionManager.class);
         setOrientation(VERTICAL);
-        setGravity(Gravity.CENTER_VERTICAL);
+        // A player: art, title and controls centered in the card, as VIVID Car Launcher lays it out.
+        setGravity(Gravity.CENTER);
         setBackground(Ui.glass(context));
         int padding = Ui.dp(context, 16);
         setPadding(padding, padding, padding, padding);
@@ -76,19 +80,28 @@ final class MediaPanel extends LinearLayout {
         artwork.setBackground(Ui.surface(context, Ui.BACKGROUND, 10));
         artwork.setClipToOutline(true);
         artwork.setImportantForAccessibility(IMPORTANT_FOR_ACCESSIBILITY_NO);
-        LayoutParams imageLayout = new LayoutParams(-1, Ui.dp(context, 160));
-        imageLayout.bottomMargin = Ui.dp(context, 16);
+        // Sized so the whole player fits the PX6's card (386 dp tall) with a one-line title.
+        int art = Ui.dp(context, 120);
+        LayoutParams imageLayout = new LayoutParams(art, art);
+        imageLayout.bottomMargin = Ui.dp(context, 14);
         addView(artwork, imageLayout);
         title = Ui.text(context, "Nothing playing", 21, Ui.TEXT);
-        title.setMaxLines(3);
+        title.setTypeface(Ui.medium());
+        title.setGravity(Gravity.CENTER);
+        title.setSingleLine(true);
         title.setEllipsize(TextUtils.TruncateAt.END);
         addView(title, new LayoutParams(-1, -2));
         artist = Ui.text(context, "Choose something to play", 14, Ui.MUTED);
+        artist.setGravity(Gravity.CENTER);
         artist.setSingleLine(true);
         artist.setEllipsize(TextUtils.TruncateAt.END);
-        LayoutParams artistLayout = new LayoutParams(-1, Ui.dp(context, 28));
+        LayoutParams artistLayout = new LayoutParams(-1, -2);
         artistLayout.topMargin = Ui.dp(context, 6);
         addView(artist, artistLayout);
+        progress = new MediaProgress(context);
+        LayoutParams progressLayout = new LayoutParams(-1, Ui.dp(context, 3));
+        progressLayout.setMargins(Ui.dp(context, 12), Ui.dp(context, 16), Ui.dp(context, 12), 0);
+        addView(progress, progressLayout);
         LinearLayout controls = new LinearLayout(context);
         controls.setGravity(Gravity.CENTER);
         previous = Ui.iconButton(context, Ui.Icon.PREVIOUS, "Previous track", () -> {
@@ -102,15 +115,37 @@ final class MediaPanel extends LinearLayout {
         next = Ui.iconButton(context, Ui.Icon.NEXT, "Next track", () -> {
             if (controller != null) controller.getTransportControls().skipToNext();
         });
-        controls.addView(previous, new LayoutParams(0, Ui.dp(context, 56), 1));
-        controls.addView(play, new LayoutParams(0, Ui.dp(context, 56), 1));
-        controls.addView(next, new LayoutParams(0, Ui.dp(context, 56), 1));
-        addView(controls, new LayoutParams(-1, Ui.dp(context, 64)));
+        // Play is the big round control between the skips, white with a dark glyph.
+        int round = Ui.dp(context, 60);
+        play.setBackground(Ui.pressable(oval(Ui.TEXT)));
+        play.setPadding(Ui.dp(context, 16), Ui.dp(context, 16), Ui.dp(context, 16), Ui.dp(context, 16));
+        LayoutParams skip = new LayoutParams(Ui.dp(context, 56), Ui.dp(context, 56));
+        LayoutParams middle = new LayoutParams(round, round);
+        middle.setMargins(Ui.dp(context, 28), 0, Ui.dp(context, 28), 0);
+        controls.addView(previous, skip);
+        controls.addView(play, middle);
+        controls.addView(next, new LayoutParams(skip));
+        LayoutParams controlsLayout = new LayoutParams(-1, Ui.dp(context, 64));
+        controlsLayout.topMargin = Ui.dp(context, 8);
+        addView(controls, controlsLayout);
         openApp = Ui.action(context, "Open music", openMusic);
         openApp.setSingleLine(true);
         openApp.setEllipsize(TextUtils.TruncateAt.END);
-        addView(openApp, new LayoutParams(-1, Ui.dp(context, 48)));
+        openApp.setTextColor(Ui.TEXT);
+        openApp.setTextSize(15);
+        openApp.setBackground(Ui.pressable(Ui.surface(context, 0x24FFFFFF, 24)));
+        openApp.setPadding(Ui.dp(context, 24), 0, Ui.dp(context, 24), 0);
+        LayoutParams openLayout = new LayoutParams(-2, Ui.dp(context, 48));
+        openLayout.topMargin = Ui.dp(context, 10);
+        addView(openApp, openLayout);
         render();
+    }
+
+    private static android.graphics.drawable.GradientDrawable oval(int color) {
+        android.graphics.drawable.GradientDrawable shape = new android.graphics.drawable.GradientDrawable();
+        shape.setShape(android.graphics.drawable.GradientDrawable.OVAL);
+        shape.setColor(color);
+        return shape;
     }
 
     String musicPackage() { return controller == null ? musicApp.get() : controller.getPackageName(); }
@@ -167,6 +202,7 @@ final class MediaPanel extends LinearLayout {
 
     void stop() {
         started = false;
+        handler.removeCallbacks(tick);
         video.suspend();
         // A floating video still needs its session's pause, title, and end updates.
         if (!video.floating()) unsubscribe();
@@ -294,13 +330,24 @@ final class MediaPanel extends LinearLayout {
         try { label = pm.getApplicationLabel(pm.getApplicationInfo(musicPackage(), 0)).toString(); }
         catch (PackageManager.NameNotFoundException error) { label = "media app"; }
         openApp.setText("Open " + label);
-        play.setImageDrawable(new Ui.Symbol(playing ? Ui.Icon.PAUSE : Ui.Icon.PLAY, Ui.TEXT));
+        play.setImageDrawable(new Ui.Symbol(playing ? Ui.Icon.PAUSE : Ui.Icon.PLAY, Ui.BACKGROUND));
+        long duration = metadata == null ? 0 : metadata.getLong(MediaMetadata.METADATA_KEY_DURATION);
+        float played = youTube || videoState != VideoCardState.HIDDEN ? -1
+                : MediaProgress.played(playback, duration, android.os.SystemClock.elapsedRealtime());
+        progress.setVisibility(played < 0 ? INVISIBLE : VISIBLE);
+        progress.show(Math.max(0, played));
+        handler.removeCallbacks(tick);
+        if (playing && played >= 0 && started) handler.postDelayed(tick, 1000);
         play.setContentDescription(playing ? "Pause" : "Play");
         long actions = playback == null ? 0 : playback.getActions();
         enable(play, (actions & (PlaybackState.ACTION_PLAY_PAUSE
                 | (playing ? PlaybackState.ACTION_PAUSE : PlaybackState.ACTION_PLAY))) != 0);
         enable(previous, (actions & PlaybackState.ACTION_SKIP_TO_PREVIOUS) != 0);
         enable(next, (actions & PlaybackState.ACTION_SKIP_TO_NEXT) != 0);
+    }
+
+    private void tick() {
+        if (started) render();
     }
 
     private static boolean isPlaying(PlaybackState state) {
