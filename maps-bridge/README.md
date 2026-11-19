@@ -49,15 +49,19 @@ the main one), finding each view by its resource name, which Maps keeps:
 
 - the Explore / You / Contribute tabs (`footer_container`) and Maps' map buttons
   (`map_controls_container`, `on_map_secondary_action_button_container`) are hidden; Maps' own
-  calls to show them are held, and remembered;
-- outside navigation the explore sheet (`custom_slider_container`) slides below the card (hidden,
-  Maps would hide its buttons too);
-- the search bar becomes Wend's glass in a continuous 16 dp shape, 12 dp in from the card's
-  edges on three sides (Wend's spacing unit; 28 − 12, concentric with the card's corners), with
-  Maps' own capsule and the Lens chip removed.
+  calls to show them are held, and remembered. Planning a route, the footer holds Start, so it
+  stays;
+- outside navigation and route planning the explore sheet (`custom_slider_container`) slides
+  below the card (hidden, Maps would hide its buttons too);
+- the search bar, or while planning a route its start and end, becomes Wend's glass in a
+  continuous 16 dp shape, 12 dp in from the card's edges on three sides (Wend's spacing unit;
+  28 − 12, concentric with the card's corners), with Maps' own capsule and the Lens chip removed;
+- the turn card (16 dp, 12 dp in), the speed box (16 dp, 12 dp from the card's side and the trip
+  sheet) and the trip or route sheet (28 dp top corners) are drawn in Wend's glass in place of
+  Maps' fills and shadows; their contents stay Maps' own.
 
 When Maps moves to the main display (opened fullscreen), every view gets back what Maps last
-asked of it. Navigation's screen is left as Maps draws it.
+asked of it.
 
 ## Adding and removing stops
 
