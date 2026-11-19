@@ -74,11 +74,8 @@ final class PanelStyle implements Application.ActivityLifecycleCallbacks {
     }
 
     private final Map<View, Before> styled = new WeakHashMap<>();
-    /** Maps' sound selectors in Wend's glass: their outer and inner paints, and before, their colors and shadow. */
-    private final Map<View, Paint[]> selectors = new WeakHashMap<>();
-    private final Map<View, int[]> selectorColors = new WeakHashMap<>();
-    /** The sound selector's glass: opaque glass, and its hairline over it. */
-    private static final int SELECTOR_FILL = GLASS | 0xFF000000, SELECTOR_EDGE = 0xFF373945;
+    /** Wend's button in place of Maps' map buttons in guidance; made once Maps shows in the card. */
+    private NavMenu menu;
     /** Maps' drawn dividers recolored, with their color, thickness and insets before. */
     private final Map<View, int[]> recolored = new WeakHashMap<>();
     /** Chips whose fill is recolored. */
@@ -292,23 +289,64 @@ final class PanelStyle implements Application.ActivityLifecycleCallbacks {
         if (footer != null && footer.isShown()) themeWide(footer, density, 0, 0, true);
         View speed = find(root, "speedometer");
         if (speed != null && speed.getWidth() > 0) {
-            // The box is the outermost of the views around the speedometer as wide as it; its
-            // parent places it.
-            View box = speed;
-            while (box.getLeft() == 0 && box.getParent() instanceof View
-                    && ((View) box.getParent()).getWidth() == box.getWidth()) box = (View) box.getParent();
-            // Maps sets it the same distance from the card's side as from the trip sheet: it moves
-            // to 12 dp from both, so measured from the side, it moves down as much as it moves left.
+            // The box holds the speed and, beside it in some Maps builds, the speed limit sign: the
+            // nearest view around both, and any around it no wider and only its padding taller.
+            View limit = find(root, "speed_limit"), box = speed;
+            while (limit != null && box.getParent() instanceof View && !contains(box, limit)) box = (View) box.getParent();
+            if (limit == null || !contains(box, limit)) box = speed;
+            while (box.getParent() instanceof View && box.getParent() != root) {
+                View parent = (View) box.getParent();
+                if (parent.getWidth() != box.getWidth() || parent.getHeight() > box.getHeight() + 8 * density) break;
+                box = parent;
+            }
+            // All of it Wend's glass: Maps' fills in it go, but for the sign's own.
+            if (!(box.getBackground() instanceof Glass)) {
+                box.setElevation(0);
+                paint(box, new Glass(INNER_RADIUS_DP * density, INNER_RADIUS_DP * density, density));
+            }
+            clearFills(box, limit);
+            // Its left edge 12 dp in from the card's, its bottom 12 dp above the trip sheet.
+            View sheet = find(root, "custom_slider_container");
+            float sheetTop = sheet == null ? Float.NaN : glassTop(root, sheet);
             int[] at = new int[2], origin = new int[2];
             box.getLocationInWindow(at);
             root.getLocationInWindow(origin);
-            float shift = space - (at[0] - origin[0] - box.getTranslationX());
+            float x = Math.round(space - (at[0] - origin[0] - box.getTranslationX()));
             remember(box);
-            if (box.getTranslationX() != shift) {
-                box.setTranslationX(shift);
-                box.setTranslationY(-shift);
+            if (box.getTranslationX() != x) box.setTranslationX(x);
+            if (!Float.isNaN(sheetTop)) {
+                float y = Math.round(sheetTop - space - (at[1] - origin[1] - box.getTranslationY() + box.getHeight()));
+                if (box.getTranslationY() != y) box.setTranslationY(y);
             }
-            glassWide(box, density, INNER_RADIUS_DP * density, INNER_RADIUS_DP * density);
+            for (View at2 = box; at2.getParent() instanceof ViewGroup && at2 != root; at2 = (View) at2.getParent()) {
+                ViewGroup parent = (ViewGroup) at2.getParent();
+                if (parent.getClipChildren()) parent.setClipChildren(false);
+                if (parent == root) break;
+            }
+        }
+    }
+
+    /** Whether {@code view} is {@code group} or inside it. */
+    private static boolean contains(View group, View view) {
+        for (View at = view; at != null; at = at.getParent() instanceof View ? (View) at.getParent() : null) {
+            if (at == group) return true;
+        }
+        return false;
+    }
+
+    /** Clears the fills and shadows of {@code group}'s descendants, but for those in {@code kept}. */
+    private void clearFills(View group, View kept) {
+        if (!(group instanceof ViewGroup)) return;
+        ViewGroup parent = (ViewGroup) group;
+        for (int i = 0; i < parent.getChildCount(); i++) {
+            View child = parent.getChildAt(i);
+            if (child == kept) continue;
+            if (child.getBackground() != null || child.getElevation() != 0) {
+                remember(child);
+                child.setElevation(0);
+                if (child.getBackground() != null) paint(child, null);
+            }
+            clearFills(child, kept);
         }
     }
 
@@ -376,7 +414,7 @@ final class PanelStyle implements Application.ActivityLifecycleCallbacks {
         if (compass != null && compass.isShown()) {
             round(root, compass, space, Math.round(BUTTON_DP * density), density, turnCardBottom(root));
         }
-        if (GuidanceState.guiding) placeSoundAndReport(root, space);
+        styleMenu(root, space, density);
         hide(root, "nav_search_fab_button");
         java.util.ArrayDeque<View> queue = new java.util.ArrayDeque<>();
         queue.add(root);
@@ -451,88 +489,45 @@ final class PanelStyle implements Application.ActivityLifecycleCallbacks {
     }
 
     /**
-     * Maps' sound and report buttons, which its button column cuts off in a card this short, go in
-     * one row 12 dp above the trip sheet, right-aligned 12 dp in from the card's edge: the report
-     * capsule (an icon and "Report") at the end in Wend's glass, the sound button 12 dp before it
-     * in Wend's glass colors. Found by Maps' own descriptions of them, in any language.
+     * In guidance, Maps' map buttons beside the trip sheet (search along the route, report, sound),
+     * which its column cuts off in a card this short, become one button of Wend's ({@link NavMenu})
+     * 12 dp above the sheet and 12 dp in from the card's right edge; Maps' own go out of sight and
+     * the menu presses them. Its voice button goes too.
      */
-    private void placeSoundAndReport(View root, int space) {
+    private void styleMenu(View root, int space, float density) {
+        hide(root, "navigation_microphone");
         View sheet = find(root, "custom_slider_container");
-        float sheetTop = sheet == null ? Float.NaN : glassTop(root, sheet);
-        if (Float.isNaN(sheetTop)) return;
-        float density = root.getResources().getDisplayMetrics().density;
-        float rowCenter = sheetTop - space - Math.round(BUTTON_DP * density) / 2f, end = root.getWidth() - space;
-        View report = described(root, "ADD_REPORT_TITLE", "MENU_SHOW_REPORT_INCIDENT");
-        if (report != null && report.isShown() && report.getHeight() > 0) {
-            if (!(report.getBackground() instanceof Glass)) {
-                report.setElevation(0);
-                paint(report, new Glass(report.getHeight() / 2f, report.getHeight() / 2f, density));
+        float sheetTop = sheet == null || !GuidanceState.guiding ? Float.NaN : glassTop(root, sheet);
+        if (Float.isNaN(sheetTop)) {
+            if (menu != null && menu.getVisibility() != View.GONE) {
+                menu.reset();
+                menu.setVisibility(View.GONE);
             }
-            moveTo(root, report, report, end, rowCenter);
-            end -= report.getWidth() + space;
+            return;
         }
+        NavMenu.Targets targets = new NavMenu.Targets();
+        targets.search = find(root, "nav_search_fab_button");
+        targets.report = described(root, "ADD_REPORT_TITLE", "MENU_SHOW_REPORT_INCIDENT");
         View sound = described(root, "MUTE_BUTTON_UNMUTED_SELECTED_CONTENT_DESCRIPTION",
                 "MUTE_BUTTON_MUTE_SELECTED_CONTENT_DESCRIPTION", "MUTE_BUTTON_MINIMAL_SELECTED_CONTENT_DESCRIPTION");
-        // Maps draws the button in the view around it, which lays out its icons too: that moves.
-        if (sound != null && sound.isShown() && sound.getParent() instanceof View) {
-            View selector = (View) sound.getParent();
-            glassSelector(selector);
-            moveTo(root, selector, sound, end, rowCenter);
+        targets.sound = sound != null && sound.getParent() instanceof View ? (View) sound.getParent() : null;
+        hold(targets.report, View.INVISIBLE);
+        hold(targets.sound, View.INVISIBLE);
+        if (menu == null) {
+            ViewGroup content = root.findViewById(android.R.id.content);
+            if (content == null) return;
+            menu = new NavMenu(root.getContext(), density);
+            content.addView(menu, new ViewGroup.LayoutParams(-1, -1));
+            return; // Placed on the layout its addition brings.
         }
-    }
-
-    /**
-     * Moves {@code moved} so that {@code mark} (it or a view in it) ends at {@code right} and is
-     * centered on {@code centerY}, in the window; its parents no longer clip it.
-     */
-    private void moveTo(View root, View moved, View mark, float right, float centerY) {
+        if (menu.getVisibility() != View.VISIBLE) menu.setVisibility(View.VISIBLE);
         int[] at = new int[2], origin = new int[2];
-        mark.getLocationInWindow(at);
+        menu.getLocationInWindow(at);
         root.getLocationInWindow(origin);
-        float x = Math.round(right - (at[0] - origin[0] - moved.getTranslationX() + mark.getWidth()));
-        float y = Math.round(centerY - (at[1] - origin[1] - moved.getTranslationY() + mark.getHeight() / 2f));
-        remember(moved);
-        if (moved.getTranslationX() != x) moved.setTranslationX(x);
-        if (moved.getTranslationY() != y) moved.setTranslationY(y);
-        for (View at2 = moved; at2.getParent() instanceof ViewGroup && at2 != root; at2 = (View) at2.getParent()) {
-            ViewGroup parent = (ViewGroup) at2.getParent();
-            if (parent.getClipChildren()) parent.setClipChildren(false);
-            if (parent == root) break;
-        }
+        menu.update(origin[0] - at[0] + root.getWidth() - space, origin[1] - at[1] + sheetTop - space, targets);
     }
 
-    /**
-     * Maps' sound selector draws its circle (a pill when open) with two paints: an outer one with
-     * a shadow, and an inner one a pixel or two in, which is also the paint of its drawing layer.
-     * They take Wend's glass: the outer one its hairline's color with no shadow, the inner one
-     * the glass, opaque so the layer stays whole. Maps sets them again when its colors change.
-     */
-    private void glassSelector(View selector) {
-        Paint[] paints = selectors.get(selector);
-        if (paints == null) {
-            Paint outer = null, inner = null;
-            Object layer = selector.getLayerType() == View.LAYER_TYPE_SOFTWARE
-                    ? de.robv.android.xposed.XposedHelpers.getObjectField(selector, "mLayerPaint") : null;
-            for (java.lang.reflect.Field field : selector.getClass().getDeclaredFields()) {
-                if (field.getType() != Paint.class || java.lang.reflect.Modifier.isStatic(field.getModifiers())) continue;
-                field.setAccessible(true);
-                Paint paint;
-                try { paint = (Paint) field.get(selector); } catch (IllegalAccessException error) { continue; }
-                if (paint == null) continue;
-                if (paint.getShadowLayerRadius() > 0) outer = paint;
-                else if (paint == layer) inner = paint;
-            }
-            if (outer == null || inner == null) return;
-            paints = new Paint[]{outer, inner};
-            selectors.put(selector, paints);
-            selectorColors.put(selector, new int[]{outer.getColor(), inner.getColor(), Float.floatToIntBits(outer.getShadowLayerRadius()), outer.getShadowLayerColor()});
-        }
-        if (paints[0].getColor() == SELECTOR_EDGE && paints[1].getColor() == SELECTOR_FILL && paints[0].getShadowLayerRadius() == 0) return;
-        paints[0].clearShadowLayer();
-        paints[0].setColor(SELECTOR_EDGE);
-        paints[1].setColor(SELECTOR_FILL);
-        selector.invalidate();
-    }
+
 
     /** The top of the highest glass shown in {@code group}, in the window, or NaN with none. */
     private static float glassTop(View root, View group) {
@@ -557,7 +552,7 @@ final class PanelStyle implements Application.ActivityLifecycleCallbacks {
         return top;
     }
 
-    /** The first view shown whose description is one of Maps' strings {@code names}, or null. */
+    /** The first view, not gone, whose description is one of Maps' strings {@code names}, or null. */
     private static View described(View root, String... names) {
         java.util.Set<String> wanted = new java.util.HashSet<>();
         for (String name : names) {
@@ -569,7 +564,8 @@ final class PanelStyle implements Application.ActivityLifecycleCallbacks {
         queue.add(root);
         while (!queue.isEmpty()) {
             View view = queue.poll();
-            if (view.getVisibility() != View.VISIBLE) continue;
+            // Views hidden here stay findable; Maps' gone ones are not there.
+            if (view.getVisibility() == View.GONE) continue;
             CharSequence description = view.getContentDescription();
             if (description != null && wanted.contains(description.toString())) return view;
             if (view instanceof ViewGroup) {
@@ -978,17 +974,10 @@ final class PanelStyle implements Application.ActivityLifecycleCallbacks {
             de.robv.android.xposed.XposedHelpers.callMethod(entry.getKey(), "setDividerInsetEnd", entry.getValue()[3]);
         }
         recolored.clear();
-        for (Map.Entry<View, Paint[]> entry : new WeakHashMap<>(selectors).entrySet()) {
-            int[] was = selectorColors.get(entry.getKey());
-            if (was == null) continue;
-            Paint[] paints = entry.getValue();
-            paints[0].setColor(was[0]);
-            paints[1].setColor(was[1]);
-            paints[0].setShadowLayer(Float.intBitsToFloat(was[2]), 0, 0, was[3]);
-            entry.getKey().invalidate();
+        if (menu != null) {
+            menu.reset();
+            menu.setVisibility(View.GONE);
         }
-        selectors.clear();
-        selectorColors.clear();
         tinted.clear();
         if (styled.isEmpty()) return;
         for (Map.Entry<View, Before> entry : new WeakHashMap<>(styled).entrySet()) entry.getValue().restore(entry.getKey());
@@ -1001,7 +990,7 @@ final class PanelStyle implements Application.ActivityLifecycleCallbacks {
     }
 
     /** Wend's glass in continuous corners: the same curve Wend draws, from figma-squircle's math. */
-    private static final class Glass extends Drawable {
+    static final class Glass extends Drawable {
         private final Paint tint = new Paint(Paint.ANTI_ALIAS_FLAG);
         private final Paint fill = new Paint(Paint.ANTI_ALIAS_FLAG), edge = new Paint(Paint.ANTI_ALIAS_FLAG);
         private final Path path = new Path();
