@@ -95,7 +95,8 @@ final class Dock extends FrameLayout implements AppCatalog.Listener {
         date.setFirstBaselineToTopHeight(Ui.dp(context, DockLayout.DATE_BASELINE_DP));
         time.addView(date, new LinearLayout.LayoutParams(-2, -2));
         if (BuildConfig.WINDOWED_MAPS) time.setVisibility(View.INVISIBLE);
-        start.addView(time, new LayoutParams(Ui.dp(context, DockLayout.CLOCK_DP), -2, Gravity.START | Gravity.CENTER_VERTICAL));
+        // As wide as its wider line, so that line starts on the bar's padding line.
+        start.addView(time, new LayoutParams(-2, -2, Gravity.START | Gravity.CENTER_VERTICAL));
         row.addView(start, new LinearLayout.LayoutParams(side, -1));
         row.addView(new View(context), new LinearLayout.LayoutParams(0, 1, 1));
         slots = new LinearLayout(context);
