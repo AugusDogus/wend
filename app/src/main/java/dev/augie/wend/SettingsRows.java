@@ -25,7 +25,7 @@ import java.util.function.Consumer;
  */
 final class SettingsRows {
     static final int ROW_DP = 64;
-    static final int SECTION_GAP_DP = 20;
+    static final int SECTION_GAP_DP = Ui.SPACE_DP;
 
     private final Context context;
 
@@ -44,8 +44,8 @@ final class SettingsRows {
         for (int i = 0; i < rows.length; i++) {
             if (i > 0) {
                 LinearLayout.LayoutParams layout = new LinearLayout.LayoutParams(-1, 1);
-                layout.setMarginStart(Ui.dp(context, 16));
-                layout.setMarginEnd(Ui.dp(context, 16));
+                layout.setMarginStart(Ui.dp(context, Ui.SPACE_DP));
+                layout.setMarginEnd(Ui.dp(context, Ui.SPACE_DP));
                 card.addView(divider(), layout);
             }
             card.addView(rows[i], new LinearLayout.LayoutParams(-1, -2));
@@ -88,7 +88,7 @@ final class SettingsRows {
         toggle.setLineSpacing(Ui.dp(context, 4), 1);
         toggle.setTextAlignment(View.TEXT_ALIGNMENT_VIEW_START);
         toggle.setMinHeight(Ui.dp(context, 72));
-        int padding = Ui.dp(context, 16);
+        int padding = Ui.dp(context, Ui.SPACE_DP);
         toggle.setPaddingRelative(padding, Ui.dp(context, 10), padding, Ui.dp(context, 10));
         toggle.setSwitchPadding(padding);
         toggle.setThumbDrawable(thumb());
@@ -106,7 +106,7 @@ final class SettingsRows {
         row.setGravity(Gravity.CENTER_VERTICAL | Gravity.START);
         row.setTextAlignment(View.TEXT_ALIGNMENT_VIEW_START);
         row.setMinHeight(Ui.dp(context, ROW_DP));
-        row.setPaddingRelative(Ui.dp(context, 16), 0, Ui.dp(context, 12), 0);
+        row.setPaddingRelative(Ui.dp(context, Ui.SPACE_DP), 0, Ui.dp(context, Ui.SPACE_DP), 0);
         Ui.Symbol chevron = new Ui.Symbol(Ui.Icon.FORWARD, Ui.MUTED);
         int size = Ui.dp(context, 20);
         chevron.setBounds(0, 0, size, size);

@@ -78,7 +78,7 @@ final class DockEditor implements AppCatalog.Listener {
                 new LinearLayout.LayoutParams(0, -1, 1));
         count = Ui.text(context, "", 14, Ui.MUTED);
         count.setGravity(Gravity.CENTER_VERTICAL | Gravity.END);
-        count.setPaddingRelative(0, 0, Ui.dp(context, 16), 0);
+        count.setPaddingRelative(0, 0, Ui.dp(context, Ui.SPACE_DP), 0);
         heading.addView(count, new LinearLayout.LayoutParams(-2, -1));
         section.addView(heading, new LinearLayout.LayoutParams(-1, Ui.dp(context, 36)));
         card = Ui.card(context);
@@ -87,12 +87,12 @@ final class DockEditor implements AppCatalog.Listener {
         addRow = new LinearLayout(context);
         addRow.setGravity(Gravity.CENTER_VERTICAL);
         addRow.setMinimumHeight(Ui.dp(context, ROW_DP));
-        addRow.setPaddingRelative(Ui.dp(context, 16), Ui.dp(context, 8), Ui.dp(context, 16), Ui.dp(context, 8));
+        addRow.setPaddingRelative(Ui.dp(context, Ui.SPACE_DP), Ui.dp(context, 8), Ui.dp(context, Ui.SPACE_DP), Ui.dp(context, 8));
         LayerDrawable addBackground = new LayerDrawable(new Drawable[]{divider, Ui.ripple(context, 0)});
         // A hairline along the top, inset to the text, separates Add app from the pins.
         addBackground.setLayerGravity(0, Gravity.TOP | Gravity.FILL_HORIZONTAL);
         addBackground.setLayerHeight(0, 1);
-        addBackground.setLayerInsetRelative(0, Ui.dp(context, 16), 0, Ui.dp(context, 16), 0);
+        addBackground.setLayerInsetRelative(0, Ui.dp(context, Ui.SPACE_DP), 0, Ui.dp(context, Ui.SPACE_DP), 0);
         addRow.setBackground(addBackground);
         addRow.setOnClickListener(v -> host.onAddRequested());
         addIcon = new ImageView(context);
@@ -111,7 +111,7 @@ final class DockEditor implements AppCatalog.Listener {
         addHint.setPadding(0, Ui.dp(context, 4), 0, 0);
         addText.addView(addHint);
         LinearLayout.LayoutParams addTextLayout = new LinearLayout.LayoutParams(0, -2, 1);
-        addTextLayout.setMarginStart(Ui.dp(context, 16));
+        addTextLayout.setMarginStart(Ui.dp(context, Ui.SPACE_DP));
         addRow.addView(addText, addTextLayout);
         addRow.setTag(ADD_ROW);
         catalog.addListener(this);
@@ -283,7 +283,7 @@ final class DockEditor implements AppCatalog.Listener {
             view.setTag(packageName);
             view.setGravity(Gravity.CENTER_VERTICAL);
             view.setMinimumHeight(Ui.dp(context, ROW_DP));
-            view.setPaddingRelative(Ui.dp(context, 16), 0, Ui.dp(context, 4), 0);
+            view.setPaddingRelative(Ui.dp(context, Ui.SPACE_DP), 0, Ui.dp(context, 4), 0);
             icon = new ImageView(context);
             icon.setScaleType(ImageView.ScaleType.FIT_CENTER);
             view.addView(icon, new LinearLayout.LayoutParams(Ui.dp(context, ICON_DP), Ui.dp(context, ICON_DP)));
@@ -298,7 +298,7 @@ final class DockEditor implements AppCatalog.Listener {
             status.setPadding(0, Ui.dp(context, 4), 0, 0);
             text.addView(status, new LinearLayout.LayoutParams(-1, -2));
             LinearLayout.LayoutParams textLayout = new LinearLayout.LayoutParams(0, -2, 1);
-            textLayout.setMarginStart(Ui.dp(context, 16));
+            textLayout.setMarginStart(Ui.dp(context, Ui.SPACE_DP));
             textLayout.setMarginEnd(Ui.dp(context, 8));
             view.addView(text, textLayout);
             up = control(Ui.Icon.UP, () -> move(-1));

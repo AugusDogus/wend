@@ -122,7 +122,7 @@ final class Ui {
         TextView view = text(context, label, 14, MUTED);
         view.setTypeface(medium());
         view.setGravity(Gravity.CENTER_VERTICAL | Gravity.START);
-        view.setPaddingRelative(dp(context, 16), 0, dp(context, 16), 0);
+        view.setPaddingRelative(dp(context, SPACE_DP), 0, dp(context, SPACE_DP), 0);
         return view;
     }
 

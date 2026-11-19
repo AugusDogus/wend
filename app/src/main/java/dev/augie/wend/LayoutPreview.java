@@ -123,10 +123,10 @@ final class LayoutPreview extends View {
         canvas.save();
         canvas.scale(scale, scale);
         float unit = 1 / scale; // One device pixel, in screen dp.
-        // The screen, clipped to soft corners like a display bezel.
+        // The screen, its corners concentric with the settings card's: 16 dp less its 12 dp inset.
         rect.set(0, 0, SCREEN_W, SCREEN_H);
-        path.reset();
-        path.addRoundRect(rect, 36, 36, Path.Direction.CW);
+        float corner = (Ui.INNER_RADIUS_DP - Ui.SPACE_DP) * getResources().getDisplayMetrics().density / scale;
+        Squircle.path(rect, corner, corner, corner, corner, path);
         canvas.save();
         canvas.clipPath(path);
         fill.setShader(wallpaper);

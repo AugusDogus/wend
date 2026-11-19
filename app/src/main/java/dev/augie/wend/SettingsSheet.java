@@ -141,7 +141,7 @@ final class SettingsSheet implements AppCatalog.Listener {
         musicRow = new LinearLayout(activity);
         musicRow.setGravity(Gravity.CENTER_VERTICAL);
         musicRow.setMinimumHeight(Ui.dp(activity, SettingsRows.ROW_DP));
-        musicRow.setPaddingRelative(Ui.dp(activity, 16), Ui.dp(activity, 8), Ui.dp(activity, 12),
+        musicRow.setPaddingRelative(Ui.dp(activity, Ui.SPACE_DP), Ui.dp(activity, 8), Ui.dp(activity, Ui.SPACE_DP),
                 Ui.dp(activity, 8));
         musicRow.setBackground(Ui.ripple(activity, 0));
         musicRow.setOnClickListener(v -> showMusicPicker());
@@ -165,7 +165,7 @@ final class SettingsSheet implements AppCatalog.Listener {
         musicStatus.setPadding(0, Ui.dp(activity, 4), 0, 0);
         musicText.addView(musicStatus, new LinearLayout.LayoutParams(-1, -2));
         LinearLayout.LayoutParams musicTextLayout = new LinearLayout.LayoutParams(0, -2, 1);
-        musicTextLayout.setMarginStart(Ui.dp(activity, 16));
+        musicTextLayout.setMarginStart(Ui.dp(activity, Ui.SPACE_DP));
         musicTextLayout.setMarginEnd(Ui.dp(activity, 8));
         musicRow.addView(musicText, musicTextLayout);
         Ui.Symbol chevron = new Ui.Symbol(Ui.Icon.FORWARD, Ui.MUTED);
@@ -444,11 +444,11 @@ final class SettingsSheet implements AppCatalog.Listener {
         LinearLayout card = Ui.card(activity);
         card.setOrientation(LinearLayout.HORIZONTAL);
         card.setGravity(Gravity.CENTER_VERTICAL);
-        int padding = Ui.dp(activity, 8);
-        // The drawing starts at the same 16 dp inset as the section label and the dock icons.
-        card.setPaddingRelative(Ui.dp(activity, 16), padding, Ui.dp(activity, 16), padding);
-        // A 16:9 drawing of the 853 x 480 dp screen.
-        card.addView(preview, new LinearLayout.LayoutParams(Ui.dp(activity, 213), Ui.dp(activity, 120)));
+        // The drawing sits 12 dp in on every side, like the section label and the dock icons.
+        int padding = Ui.dp(activity, Ui.SPACE_DP);
+        card.setPadding(padding, padding, padding, padding);
+        // A 16:9 drawing of the 853 x 480 dp screen, as tall as the two rows beside it.
+        card.addView(preview, new LinearLayout.LayoutParams(Ui.dp(activity, 228), Ui.dp(activity, 2 * SettingsRows.ROW_DP)));
         LinearLayout choices = new LinearLayout(activity);
         choices.setOrientation(LinearLayout.VERTICAL);
         choices.addView(rows.choiceRow(R.string.settings_map_position, sideControl, CONTROL_DP),
@@ -459,7 +459,7 @@ final class SettingsSheet implements AppCatalog.Listener {
         // Two 64 dp rows beside the drawing.
         LinearLayout.LayoutParams choicesLayout = new LinearLayout.LayoutParams(0,
                 Ui.dp(activity, 2 * SettingsRows.ROW_DP), 1);
-        choicesLayout.setMarginStart(Ui.dp(activity, 20));
+        choicesLayout.setMarginStart(Ui.dp(activity, Ui.SPACE_DP));
         card.addView(choices, choicesLayout);
         return card;
     }
