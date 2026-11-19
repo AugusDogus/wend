@@ -308,12 +308,12 @@ final class PanelStyle implements Application.ActivityLifecycleCallbacks {
 
     /** Moves {@code box} so its left edge is 12 dp in from the card's and its bottom 12 dp above the trip sheet. */
     private void pinAboveSheet(View root, View box, int space) {
-        View sheet = find(root, "custom_slider_container");
-        float sheetTop = sheet == null ? Float.NaN : glassTop(root, sheet);
+        float sheetTop = sheetTop(root);
         int[] at = new int[2], origin = new int[2];
         box.getLocationInWindow(at);
         root.getLocationInWindow(origin);
         float x = Math.round(space - (at[0] - origin[0] - box.getTranslationX()));
+        pinnedRight = space + box.getWidth();
         remember(box);
         if (box.getTranslationX() != x) box.setTranslationX(x);
         if (!Float.isNaN(sheetTop)) {
@@ -335,7 +335,15 @@ final class PanelStyle implements Application.ActivityLifecycleCallbacks {
      */
     private float alignColumn(View root, View slider, int space) {
         View sheet = slider == null ? null : firstGlass(slider);
-        if (sheet == null) return Float.NaN;
+        // Maps takes the sheet away under its report sheet: the column stays as it was.
+        if (sheet == null) return settling || menu != null && menu.wantsReport() ? lastColumn : Float.NaN;
+        lastColumn = columnOf(root, slider, sheet, space);
+        return lastColumn;
+    }
+
+    private float lastColumn = Float.NaN;
+
+    private float columnOf(View root, View slider, View sheet, int space) {
         if (sheet.getWidth() >= root.getWidth() * 9 / 10) {
             Before was = styled.get(slider);
             if (was != null && slider.getTranslationX() != was.translationX) slider.setTranslationX(was.translationX);
@@ -479,10 +487,12 @@ final class PanelStyle implements Application.ActivityLifecycleCallbacks {
         final Map<String, View> described = new java.util.HashMap<>();
     }
 
-    /** Maps' strings for the views found by their descriptions (or, without one, their text). */
+    /** Maps' strings for the views found by their descriptions, or for {@link #LABELLED}, by its text. */
     private static final String[] DESCRIBED = {"ADD_REPORT_TITLE", "MENU_SHOW_REPORT_INCIDENT",
             "MUTE_BUTTON_UNMUTED_SELECTED_CONTENT_DESCRIPTION", "MUTE_BUTTON_MUTE_SELECTED_CONTENT_DESCRIPTION",
             "MUTE_BUTTON_MINIMAL_SELECTED_CONTENT_DESCRIPTION", "RECENTER_FOLLOW_MODE"};
+    /** Re-center's label: its view has no description. */
+    private static final String LABELLED = "RECENTER_FOLLOW_MODE";
     private Seen seen = new Seen();
     /** Each of {@link #DESCRIBED}'s texts, by name, read once. */
     private Map<String, String> describedTexts;
@@ -515,11 +525,12 @@ final class PanelStyle implements Application.ActivityLifecycleCallbacks {
                 else if (type.equals("com.google.android.material.divider.MaterialDivider")) found.dividers.add(view);
             }
             CharSequence description = view.getContentDescription();
-            if (description == null && view instanceof android.widget.TextView) description = ((android.widget.TextView) view).getText();
-            if (description != null) {
-                String name = describedTexts.get(description.toString());
-                if (name != null && !found.described.containsKey(name)) found.described.put(name, view);
+            String name = description == null ? null : describedTexts.get(description.toString());
+            if (name == null && view instanceof android.widget.TextView) {
+                String text = describedTexts.get(((android.widget.TextView) view).getText().toString());
+                if (LABELLED.equals(text)) name = text;
             }
+            if (name != null && !found.described.containsKey(name)) found.described.put(name, view);
             if (view instanceof ViewGroup) {
                 ViewGroup group = (ViewGroup) view;
                 for (int i = 0; i < group.getChildCount(); i++) {
@@ -589,12 +600,18 @@ final class PanelStyle implements Application.ActivityLifecycleCallbacks {
     private void styleMenu(View root, int space, float density) {
         hide(root, "navigation_microphone");
         View sheet = find(root, "custom_slider_container");
-        float sheetTop = sheet == null || !GuidanceState.guiding ? Float.NaN : glassTop(root, sheet);
+        float sheetTop = sheet == null || !GuidanceState.guiding ? Float.NaN : sheetTop(root);
+        if (Float.isNaN(sheetTop) && GuidanceState.guiding && menu != null && (menu.wantsReport() || heldFooter != null)) {
+            // Maps hides the trip sheet under its report sheet: the menu stays where it was.
+            styleReport(root);
+            return;
+        }
         if (Float.isNaN(sheetTop)) {
             if (menu != null && menu.getVisibility() != View.GONE) {
                 menu.reset();
                 menu.setVisibility(View.GONE);
             }
+            restoreList();
             return;
         }
         NavMenu.Targets targets = new NavMenu.Targets();
@@ -609,6 +626,7 @@ final class PanelStyle implements Application.ActivityLifecycleCallbacks {
             ViewGroup content = root.findViewById(android.R.id.content);
             if (content == null) return;
             menu = new NavMenu(root.getContext(), density);
+            menu.beforeReport = () -> standIn(root);
             content.addView(menu, new ViewGroup.LayoutParams(-1, -1));
             return; // Placed on the layout its addition brings.
         }
@@ -616,10 +634,247 @@ final class PanelStyle implements Application.ActivityLifecycleCallbacks {
         int[] at = new int[2], origin = new int[2];
         menu.getLocationInWindow(at);
         root.getLocationInWindow(origin);
-        menu.update(origin[0] - at[0] + root.getWidth() - space, origin[1] - at[1] + sheetTop - space, targets);
+        // Its report panel reaches up to 12 dp under the turn card, and left to 12 dp short of
+        // the speed box (or Re-center) beside it.
+        float under = turnCardBottom(root, seen.turnCard);
+        float top = (Float.isNaN(under) ? topInset(root) : under) + space;
+        menu.update(origin[0] - at[0] + root.getWidth() - space, origin[1] - at[1] + sheetTop - space,
+                origin[0] - at[0] + pinnedRight + space, origin[1] - at[1] + top, targets);
+        styleReport(root);
+    }
+
+    /** When the panel closed while Maps' sheet was still leaving, and how long it may take to. */
+    private long reportEnded;
+    private static final long SHEET_LEAVE_MS = 2000;
+    /**
+     * The footer around Maps' report sheet, cut to nothing while the menu's panel shows the sheet
+     * (and until Maps has put the sheet away), the menu taking every touch meanwhile, so none
+     * reaches the sheet's unseen tiles.
+     */
+    private View heldFooter;
+    /** Maps' report sheet's list, laid out whole while the menu's panel shows it, and its height before. */
+    private View grownList;
+    private int listHeight;
+    /** Maps' word for its sheets' close button, read once. */
+    private String dismissText;
+
+    /**
+     * While the menu's report panel wants Maps' report sheet, the sheet opens hidden (its footer
+     * held invisible, in {@link #apply}) and its tiles go to the panel, its list laid out whole so
+     * the panel has them all. When Maps closes the sheet (a report made, or timed out) the panel
+     * closes, and the list and footer go back.
+     */
+    private void styleReport(View root) {
+        View prompt = find(root, "navigation_prompt");
+        if (!menu.wantsReport()) {
+            // Closed from the panel, Maps' sheet slides away and its scrim fades: still out of
+            // sight until Maps has hidden them (or a moment has passed).
+            boolean leaving = heldFooter != null && prompt != null && prompt.isAttachedToWindow()
+                    && prompt.getVisibility() == View.VISIBLE && asked(heldFooter) == View.VISIBLE;
+            if (leaving && reportEnded == 0) reportEnded = android.os.SystemClock.uptimeMillis();
+            if (!leaving || android.os.SystemClock.uptimeMillis() - reportEnded > SHEET_LEAVE_MS) {
+                reportEnded = 0;
+                restoreList();
+            }
+            return;
+        }
+        reportEnded = 0;
+        // Maps has more than one footer; the sheet's is the one around it.
+        View footer = prompt;
+        while (footer != null && footer.getId() != id(root, "footer_container")) {
+            footer = footer.getParent() instanceof View ? (View) footer.getParent() : null;
+        }
+        if (footer != null && footer != heldFooter) {
+            unclipFooter();
+            // Cut to nothing rather than hidden: Maps, seeing its footer hidden, works every frame.
+            heldFooter = footer;
+            footer.setClipBounds(new Rect());
+            menu.blockTouches(true);
+        }
+        View list = prompt == null ? null : prompt.findViewById(id(root, "recycler_view"));
+        java.util.List<NavMenu.Tile> tiles = list instanceof ViewGroup ? tiles((ViewGroup) list) : new java.util.ArrayList<>();
+        boolean open = footer != null && asked(footer) == View.VISIBLE && prompt.isAttachedToWindow()
+                && prompt.getVisibility() == View.VISIBLE && !tiles.isEmpty();
+        if (open) {
+            holdScrim(root);
+            growList(list);
+            menu.showTiles(tiles, dismissIn(prompt));
+        } else if (menu.reportShown()) {
+            menu.endReport();
+            restoreList();
+        }
+    }
+
+    /** The report sheet's tiles, in order: each clickable child of its list with Maps' name for it and its icon. */
+    private static java.util.List<NavMenu.Tile> tiles(ViewGroup list) {
+        java.util.List<View> children = new java.util.ArrayList<>();
+        for (int i = 0; i < list.getChildCount(); i++) {
+            View child = list.getChildAt(i);
+            if (child.isClickable() && child.getContentDescription() != null && child.getVisibility() == View.VISIBLE) children.add(child);
+        }
+        children.sort((a, b) -> a.getTop() != b.getTop() ? Integer.compare(a.getTop(), b.getTop()) : Integer.compare(a.getLeft(), b.getLeft()));
+        java.util.List<NavMenu.Tile> tiles = new java.util.ArrayList<>();
+        for (View child : children) {
+            Drawable icon = shownIcon(child);
+            if (icon != null) tiles.add(new NavMenu.Tile(child, icon, child.getContentDescription().toString()));
+        }
+        return tiles;
+    }
+
+    /** The picture of the first image in {@code view} with no hidden view on the way to it (Maps keeps a hidden copy). */
+    private static Drawable shownIcon(View view) {
+        if (view.getVisibility() != View.VISIBLE) return null;
+        if (view instanceof android.widget.ImageView) return ((android.widget.ImageView) view).getDrawable();
+        if (!(view instanceof ViewGroup)) return null;
+        ViewGroup group = (ViewGroup) view;
+        for (int i = 0; i < group.getChildCount(); i++) {
+            Drawable icon = shownIcon(group.getChildAt(i));
+            if (icon != null) return icon;
+        }
+        return null;
+    }
+
+    /** The sheet's close: the clickable view Maps describes as its word for dismiss, or null. */
+    private View dismissIn(View prompt) {
+        if (dismissText == null) {
+            int id = prompt.getResources().getIdentifier("DISMISS", "string", prompt.getContext().getPackageName());
+            dismissText = id == 0 ? "" : prompt.getResources().getString(id);
+        }
+        java.util.ArrayDeque<View> queue = new java.util.ArrayDeque<>();
+        queue.add(prompt);
+        while (!queue.isEmpty()) {
+            View view = queue.poll();
+            if (view.isClickable() && dismissText.contentEquals(String.valueOf(view.getContentDescription()))) return view;
+            if (view instanceof ViewGroup) {
+                ViewGroup group = (ViewGroup) view;
+                for (int i = 0; i < group.getChildCount(); i++) queue.add(group.getChildAt(i));
+            }
+        }
+        return null;
+    }
+
+    /** Lays the list out tall enough for every tile (it shows a few and scrolls), keeping its height to put back. */
+    private void growList(View list) {
+        if (list == grownList) return;
+        restoreList();
+        ViewGroup.LayoutParams size = list.getLayoutParams();
+        if (size == null) return;
+        grownList = list;
+        listHeight = size.height;
+        size.height = list.getResources().getDisplayMetrics().heightPixels * 4;
+        list.setLayoutParams(size);
+    }
+
+    /** Gives the footer back its drawing, and the map its touches, which the cut-away sheet would take. */
+    private void unclipFooter() {
+        if (heldFooter == null) return;
+        heldFooter.setClipBounds(null);
+        heldFooter = null;
+        menu.blockTouches(false);
+    }
+
+    /**
+     * Maps dims the map under its sheet with a scrim, a layer of 60% black among its fullscreen
+     * views: the panel is glass over the map, so the scrim goes while it shows.
+     */
+    private void holdScrim(View root) {
+        View group = find(root, "fullscreens_group");
+        if (!(group instanceof ViewGroup)) return;
+        ViewGroup layers = (ViewGroup) group;
+        for (int i = 0; i < layers.getChildCount(); i++) {
+            View layer = layers.getChildAt(i);
+            if (!(layer instanceof ViewGroup) || ((ViewGroup) layer).getChildCount() == 0 || heldScrims.contains(layer)) continue;
+            Drawable fill = ((ViewGroup) layer).getChildAt(0).getBackground();
+            if (fill instanceof android.graphics.drawable.ColorDrawable && (((android.graphics.drawable.ColorDrawable) fill).getColor() & 0xFFFFFF) == 0) {
+                heldScrims.add(layer);
+                hold(layer, View.INVISIBLE);
+            }
+        }
+    }
+
+    private final java.util.List<View> heldScrims = new java.util.ArrayList<>();
+
+    private void restoreList() {
+        unclipFooter();
+        for (View scrim : heldScrims) release(scrim);
+        heldScrims.clear();
+        if (grownList == null) return;
+        ViewGroup.LayoutParams size = grownList.getLayoutParams();
+        if (size != null) {
+            size.height = listHeight;
+            grownList.setLayoutParams(size);
+        }
+        grownList = null;
+    }
+
+    /** What visibility Maps last asked of {@code view}, held here or not. */
+    private static int asked(View view) {
+        Integer wish = hidden.containsKey(view) ? wanted.get(view) : null;
+        return wish != null ? wish : view.getVisibility();
     }
 
 
+
+    /**
+     * The trip sheet's top in the window, or NaN with none. Maps takes the sheet away under its
+     * report sheet: while the menu's panel shows that, the sheet's top stays where it was, so
+     * nothing placed above it moves.
+     */
+    private float sheetTop(View root) {
+        View sheet = find(root, "custom_slider_container");
+        float live = sheet == null ? Float.NaN : glassTop(root, sheet);
+        boolean reporting = menu != null && (menu.wantsReport() || heldFooter != null);
+        if (reporting) {
+            settling = true;
+            settleSince = 0;
+        }
+        if (settling) {
+            // After the report, Maps slides its sheet back in from below: until it is back where
+            // it was (or a moment has passed), what sits on it stays, and the menu's picture of
+            // the sheet covers it.
+            long now = android.os.SystemClock.uptimeMillis();
+            if (!reporting && settleSince == 0) settleSince = now;
+            boolean back = !Float.isNaN(live) && Math.abs(live - lastSheetTop) <= 1;
+            if (Float.isNaN(lastSheetTop) || !reporting && (back || now - settleSince > SHEET_LEAVE_MS)) {
+                settling = false;
+                settleSince = 0;
+                if (menu != null) menu.dropStandIn();
+            } else {
+                return lastSheetTop;
+            }
+        }
+        lastSheetTop = live;
+        return live;
+    }
+
+    private float lastSheetTop = Float.NaN;
+    /** Whether Maps' sheet is away for a report or settling back after one, and since when it has been settling (0 before). */
+    private boolean settling;
+    private long settleSince;
+
+    /**
+     * A picture of the trip sheet, which the menu draws where the sheet was while Maps takes the
+     * sheet away under its report sheet, so the card's bottom does not empty when Report is tapped.
+     */
+    private void standIn(View root) {
+        View sheet = find(root, "custom_slider_container");
+        View glass = sheet == null ? null : firstGlass(sheet);
+        if (glass == null || sheet.getWidth() == 0) return;
+        // Only the sheet's own part, its glass's top down, so as little as can be is drawn again each frame.
+        int[] at = new int[2], top = new int[2], origin = new int[2];
+        sheet.getLocationInWindow(at);
+        glass.getLocationInWindow(top);
+        menu.getLocationInWindow(origin);
+        int skip = Math.max(0, top[1] - at[1]), height = sheet.getHeight() - skip;
+        if (height <= 0) return;
+        android.graphics.Bitmap picture = android.graphics.Bitmap.createBitmap(sheet.getWidth(), height, android.graphics.Bitmap.Config.ARGB_8888);
+        Canvas canvas = new Canvas(picture);
+        canvas.translate(0, -skip);
+        sheet.draw(canvas);
+        menu.standIn(picture, at[0] - origin[0], at[1] - origin[1] + skip);
+    }
+    /** The right edge, in the card, of what was last pinned above the sheet at its left (the speed box or Re-center). */
+    private float pinnedRight;
 
     /** The top of the highest glass shown in {@code group}, in the window, or NaN with none. */
     private static float glassTop(View root, View group) {
@@ -1022,12 +1277,18 @@ final class PanelStyle implements Application.ActivityLifecycleCallbacks {
     }
 
     private static View find(View root, String name) {
+        int id = id(root, name);
+        return id == 0 ? null : root.findViewById(id);
+    }
+
+    /** Maps' id named {@code name}, or 0. */
+    private static int id(View root, String name) {
         Integer id = IDS.get(name);
         if (id == null) {
             id = root.getResources().getIdentifier(name, "id", root.getContext().getPackageName());
             IDS.put(name, id);
         }
-        return id == 0 ? null : root.findViewById(id);
+        return id;
     }
 
     /** Maps' view ids by name, looked up once (a lookup by name is slow). */

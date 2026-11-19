@@ -62,9 +62,17 @@ the main one), finding each view by its resource name, which Maps keeps:
   compass does on each turn) is held like a visibility;
 - Re-center, which takes the speed box's place once the map is moved, becomes a capsule of
   Wend's glass in the same spot, its icon and label Maps' own;
-- in navigation the compass becomes Wend's 48 dp glass button, its right edge 12 dp in, and
-  search along the route is hidden like the other map buttons; the route sheet's round buttons
-  take the fill Wend's buttons have on glass, as do the trip sheet's close and routes buttons.
+- in navigation the compass becomes Wend's 48 dp glass button, its right edge 12 dp in; the
+  route sheet's round buttons take the fill Wend's buttons have on glass, as do the trip sheet's
+  close and routes buttons;
+- in navigation Maps' map buttons (search along the route, report, sound) and its voice button
+  go, and one glass button of Wend's (`NavMenu`) takes their place, 12 dp above the trip sheet.
+  It opens into a capsule of search, report and sound (on, alerts only, muted), each pressing
+  Maps' own button. Report grows it into a panel of what can be reported, with Maps' own icons
+  and names, read from Maps' report sheet, which opens out of sight behind it (its scrim too);
+  a choice presses Maps' tile, More moves the panel to Maps' next page, and Maps closing its
+  sheet (after a report, or timed out) closes the panel. While Maps takes the trip sheet away
+  under its report sheet, a picture of the trip sheet stays in its place.
 
 Fullscreen looks the same, so nothing changes look as Maps grows out of the card or back into it:
 the turn card and search bar sit 12 dp under the status bar, and Maps' left column (the trip
