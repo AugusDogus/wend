@@ -16,30 +16,29 @@ checked before the merge, on the merged build, and for the review fixes.
 ## Cards and bar
 
 Since 2026-11-18 the home screen is laid out like VIVID Car Launcher's: Maps and the media
-panel are separate cards with 20 dp corners, 10 dp from the screen's edges and from each
+panel are separate cards with 24 dp corners, 12 dp from the screen's edges and from each
 other, and the dock is a bar of the same glass along the bottom. The moving background shows
-around and between them. The media card and the bar are frosted glass (`Ui.glass`: a 35% dark
-navy tint with a faint light edge); Maps' card is rounded on all four corners by masks that
+around and between them. The media card and the bar are glass (`Ui.glass`: a 62% deep navy
+tint with a faint light edge); the media card takes 30% of its color from the average of the
+art or video thumbnail it shows (`Ui.tintedGlass`); Maps' card is rounded on all four corners by masks that
 copy the background's pixels over Maps' surface. The settings preview (`LayoutPreview`) draws
-the same layout. The media card is a centered player: 120 dp art, a one-line title and the
+the same layout. The media card is a centered player: 120 dp art (the music app's
+icon on a faint tile when there is none), a one-line title and the
 artist, a progress line (`MediaProgress`, moved along once a second while a track plays and
 hidden when the session gives no length), skip buttons around a round white play button, and a
-pill to open the music app; with a video card at its top the art and line make way for it.
+pill with the music app's icon and name that opens it; with a video card at its top the art and line make way for it.
 It fits the PX6's 386 dp card. Maps itself turns dark with its own setting (Settings > Theme > Always in
 dark theme), which Maps keeps; Wend does not change it.
 
 ## Moving background
 
-Behind the home screen, NEAT's default animated gradient (FireCMS's NEAT, MIT + Commons Clause;
-the `NEAT_PRESET` its editor loads) ripples as a lit 3D surface with six color patches.
-`NeatScene` ports its renderer to OpenGL ES 2.0 (the flat-shaded plane path; every effect the
-preset leaves off is left out, and so is the watermark); `MovingBackground` draws it on its own
-thread into a `TextureView` a quarter of the screen's size, laid out as NEAT lays out a canvas the
-size of the screen, at most 30 frames a second and only while Wend is started. Without OpenGL the
-still gradient shows. Maps' panel corners sit over Maps' own surface, so they copy the
-background's pixels there with each frame (`MovingBackground.probe`, `MapCornerMask`). On the
-emulator the renderer thread used about 38% of one core and 7.6% of frames were janky; it has not
-run on the PX6 yet.
+Behind the home screen, NEAT's default animated gradient flows (`NeatScene`).
+`MovingBackground` draws it with OpenGL ES 2.0
+on its own thread into a `TextureView` a quarter of the screen's size, at most 30 frames a
+second and only while Wend is started; without OpenGL the still gradient shows. Maps' card
+corners sit over Maps' own surface, so they copy the background's pixels there with each frame
+(`MovingBackground.probe`, `MapCornerMask`). On the emulator the background's thread used about
+7% of one core and 1 of 187 frames was janky; it has not run on the PX6 yet.
 
 ## App catalog
 
@@ -226,8 +225,8 @@ package names (two or more dot-separated segments, each starting with a letter).
   Invalid names, repeats and pins past the capacity are dropped and logged; a value
   of the wrong type is logged and reads as the defaults.
 - Capacity: `DockLayout.pinCapacity` takes the display's longer side in dp. The
-  screen's margins (10 each), the bar's padding (8 each), the clock and date (96), Apps
-  and Settings (56 each: a 48 dp target plus an 8 dp gap) leave 609 of 853 dp, so ten
+  screen's margins (12 each), the bar's padding (8 each), the clock and date (96), Apps
+  and Settings (56 each: a 48 dp target plus an 8 dp gap) leave 605 of 853 dp, so ten
   56 dp slots fit on the PX6.
 - Icons come from `AppCatalog.pinnedApp`, so the dock follows installs, removals and
   pin changes live. A pin whose app is not installed (or not in the main profile) is

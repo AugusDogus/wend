@@ -4,10 +4,10 @@ import org.junit.Test;
 import static org.junit.Assert.assertEquals;
 
 public class LayoutPreviewTest {
-    // Screen dp: the cards' row runs inside a 10 dp margin of the 853.33 dp screen, with a 10 dp gap between the cards.
-    private static final float CONTENT_START = 10;
-    private static final float CONTENT_WIDTH = 853.33f - 20;
-    private static final float GAP = 10;
+    // Screen dp: the cards' row runs inside the screen's margin on the 853.33 dp screen, with a gap between the cards.
+    private static final float CONTENT_START = Ui.MARGIN_DP;
+    private static final float CONTENT_WIDTH = 853.33f - 2 * Ui.MARGIN_DP;
+    private static final float GAP = Ui.CARD_GAP_DP;
 
     @Test public void mapOnTheLeftSitsAtTheRowsStart() {
         assertEquals(CONTENT_START, LayoutPreview.mapStart(0, 0.7f), 0.01f);
@@ -15,7 +15,7 @@ public class LayoutPreviewTest {
 
     @Test public void mapOnTheRightEndsAtTheScreensMargin() {
         float width = LayoutPreview.mapWidth(0.6f);
-        assertEquals(853.33f - 10, LayoutPreview.mapStart(1, 0.6f) + width, 0.01f);
+        assertEquals(853.33f - Ui.MARGIN_DP, LayoutPreview.mapStart(1, 0.6f) + width, 0.01f);
     }
 
     @Test public void widthsAreTheirShareOfTheRowLessTheGap() {

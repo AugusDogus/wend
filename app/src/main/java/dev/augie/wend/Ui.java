@@ -34,9 +34,9 @@ final class Ui {
      * The home screen's cards (Maps and media) and its bar float over the moving background:
      * this far from the screen's edges and from each other, with these corners.
      */
-    static final int MARGIN_DP = 10, CARD_GAP_DP = 10, CARD_RADIUS_DP = 20;
-    /** A card's frosted glass over the background: a dark tint and a faint light edge. */
-    static final int GLASS = 0x590A0E1C, GLASS_EDGE = 0x24FFFFFF;
+    static final int MARGIN_DP = 12, CARD_GAP_DP = 12, CARD_RADIUS_DP = 24;
+    /** A card's frosted glass over the background: a deep tint that reads as a panel, and a faint light edge. */
+    static final int GLASS = 0x9E0B0D1E, GLASS_EDGE = 0x2EFFFFFF;
     /** Controls that cannot be used right now keep their place at this opacity. */
     static final float DISABLED_ALPHA = 0.38f;
 
@@ -56,10 +56,21 @@ final class Ui {
     }
 
     /** A card of frosted glass with {@link #CARD_RADIUS_DP} corners. */
-    static GradientDrawable glass(Context context) {
-        GradientDrawable drawable = surface(context, GLASS, CARD_RADIUS_DP);
+    static GradientDrawable glass(Context context) { return glass(context, GLASS); }
+
+    /** A card of glass in {@code color}, such as {@link #GLASS} tinted by what the card shows. */
+    static GradientDrawable glass(Context context, int color) {
+        GradientDrawable drawable = surface(context, color, CARD_RADIUS_DP);
         drawable.setStroke(Math.max(1, dp(context, 1) / 2), GLASS_EDGE);
         return drawable;
+    }
+
+    /** @return {@link #GLASS} with a share of {@code tint}'s color in it, its opacity kept */
+    static int tintedGlass(int tint, float share) {
+        int r = Math.round((GLASS >> 16 & 0xff) * (1 - share) + (tint >> 16 & 0xff) * share);
+        int g = Math.round((GLASS >> 8 & 0xff) * (1 - share) + (tint >> 8 & 0xff) * share);
+        int b = Math.round((GLASS & 0xff) * (1 - share) + (tint & 0xff) * share);
+        return (GLASS & 0xff000000) | r << 16 | g << 8 | b;
     }
 
     static GradientDrawable wallpaper() {

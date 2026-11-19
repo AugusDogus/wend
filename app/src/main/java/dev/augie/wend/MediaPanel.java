@@ -34,6 +34,8 @@ final class MediaPanel extends LinearLayout {
     private final TextView artist;
     private final TextView openApp;
     private final MediaProgress progress;
+    /** The art shown, and the picture the card's glass was last tinted by; null for none. */
+    private Bitmap shownArt, tintedBy;
     /** Moves the progress line along once a second while a track plays. */
     private final Runnable tick = this::tick;
     private final ImageButton previous;
@@ -134,7 +136,8 @@ final class MediaPanel extends LinearLayout {
         openApp.setTextColor(Ui.TEXT);
         openApp.setTextSize(15);
         openApp.setBackground(Ui.pressable(Ui.surface(context, 0x24FFFFFF, 24)));
-        openApp.setPadding(Ui.dp(context, 24), 0, Ui.dp(context, 24), 0);
+        openApp.setPadding(Ui.dp(context, 18), 0, Ui.dp(context, 24), 0);
+        openApp.setCompoundDrawablePadding(Ui.dp(context, 10));
         LayoutParams openLayout = new LayoutParams(-2, Ui.dp(context, 48));
         openLayout.topMargin = Ui.dp(context, 10);
         addView(openApp, openLayout);
@@ -316,20 +319,53 @@ final class MediaPanel extends LinearLayout {
             if (floating == FloatingMenu.Playback.PLAYING) videoSession.getTransportControls().pause();
             else videoSession.getTransportControls().play();
         });
-        if (bitmap == null || youTube || videoState != VideoCardState.HIDDEN) {
-            artwork.setVisibility(GONE);
-            artwork.setImageDrawable(null);
-        } else {
-            artwork.setVisibility(VISIBLE);
-            artwork.setScaleType(ImageView.ScaleType.CENTER_CROP);
-            artwork.setBackground(Ui.surface(getContext(), Ui.BACKGROUND, 10));
-            artwork.setImageBitmap(bitmap);
-        }
         PackageManager pm = getContext().getPackageManager();
         String label;
-        try { label = pm.getApplicationLabel(pm.getApplicationInfo(musicPackage(), 0)).toString(); }
-        catch (PackageManager.NameNotFoundException error) { label = "media app"; }
-        openApp.setText("Open " + label);
+        android.graphics.drawable.Drawable icon = null;
+        try {
+            android.content.pm.ApplicationInfo info = pm.getApplicationInfo(musicPackage(), 0);
+            label = pm.getApplicationLabel(info).toString();
+            icon = pm.getApplicationIcon(info);
+        } catch (PackageManager.NameNotFoundException error) {
+            label = "media app";
+        }
+        boolean showsVideo = youTube || videoState != VideoCardState.HIDDEN;
+        if (showsVideo) {
+            artwork.setVisibility(GONE);
+            artwork.setImageDrawable(null);
+        } else if (bitmap != null) {
+            artwork.setVisibility(VISIBLE);
+            artwork.setScaleType(ImageView.ScaleType.CENTER_CROP);
+            artwork.setPadding(0, 0, 0, 0);
+            artwork.setBackground(Ui.surface(getContext(), Ui.BACKGROUND, 16));
+            if (shownArt != bitmap) artwork.setImageBitmap(bitmap);
+        } else {
+            // Nothing to show: the music app's own icon in the art's place, so the card keeps its shape.
+            artwork.setVisibility(VISIBLE);
+            artwork.setScaleType(ImageView.ScaleType.FIT_CENTER);
+            int inset = Ui.dp(getContext(), 30);
+            artwork.setPadding(inset, inset, inset, inset);
+            artwork.setBackground(Ui.surface(getContext(), 0x1AFFFFFF, 16));
+            artwork.setImageDrawable(icon);
+        }
+        shownArt = showsVideo ? null : bitmap;
+        // The card takes on a little of what it shows, as VIVID's does.
+        Bitmap shown = videoState != VideoCardState.HIDDEN ? videoArt : bitmap;
+        if (shown != tintedBy) {
+            tintedBy = shown;
+            setBackground(Ui.glass(getContext(), shown == null ? Ui.GLASS : Ui.tintedGlass(averageColor(shown), .3f)));
+        }
+        openApp.setText(label);
+        openApp.setContentDescription("Open " + label);
+        if (icon != null) {
+            int size = Ui.dp(getContext(), 24);
+            android.graphics.drawable.Drawable small = icon.getConstantState() == null ? icon
+                    : icon.getConstantState().newDrawable().mutate();
+            small.setBounds(0, 0, size, size);
+            openApp.setCompoundDrawablesRelative(small, null, null, null);
+        } else {
+            openApp.setCompoundDrawablesRelative(null, null, null, null);
+        }
         play.setImageDrawable(new Ui.Symbol(playing ? Ui.Icon.PAUSE : Ui.Icon.PLAY, Ui.BACKGROUND));
         long duration = metadata == null ? 0 : metadata.getLong(MediaMetadata.METADATA_KEY_DURATION);
         float played = youTube || videoState != VideoCardState.HIDDEN ? -1
@@ -344,6 +380,14 @@ final class MediaPanel extends LinearLayout {
                 | (playing ? PlaybackState.ACTION_PAUSE : PlaybackState.ACTION_PLAY))) != 0);
         enable(previous, (actions & PlaybackState.ACTION_SKIP_TO_PREVIOUS) != 0);
         enable(next, (actions & PlaybackState.ACTION_SKIP_TO_NEXT) != 0);
+    }
+
+    /** @return the picture's average color, which its glass tint takes from */
+    static int averageColor(Bitmap picture) {
+        Bitmap one = Bitmap.createScaledBitmap(picture, 1, 1, true);
+        int color = one.getPixel(0, 0);
+        if (one != picture) one.recycle();
+        return color;
     }
 
     private void tick() {
