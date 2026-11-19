@@ -87,6 +87,10 @@ final class TripReporter {
         }, new IntentFilter(ASK), ASKERS, reporter.worker);
         reporter.observer.startWatching();
         reporter.shields = ShieldReporter.install(reporter);
+        try { PanelStyle.install(maps); }
+        catch (RuntimeException | LinkageError error) {
+            Log.w(MapsBridge.TAG, "Maps' panel was not fitted to Wend's card; Maps keeps its own layout", error);
+        }
         try { reporter.card = TurnCardEdge.install(reporter, maps.getClassLoader()); }
         catch (RuntimeException | LinkageError error) {
             Log.w(MapsBridge.TAG, "Maps' turn card was not found in this Maps; Wend keeps floating Maps' usual crop", error);

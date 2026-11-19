@@ -42,6 +42,23 @@ Wend works without it, with the limits below.
   calling `shields` on the same provider whenever the line changes, or without extras when it has
   no shield. Without it, floating Maps' card shows such a road as plain text.
 
+## Fitting Maps into Wend's card
+
+`PanelStyle` changes Maps' home screen while Maps sits in Wend's panel (Wend's own display, not
+the main one), finding each view by its resource name, which Maps keeps:
+
+- the Explore / You / Contribute tabs (`footer_container`) and Maps' map buttons
+  (`map_controls_container`, `on_map_secondary_action_button_container`) are hidden; Maps' own
+  calls to show them are held, and remembered;
+- outside navigation the explore sheet (`custom_slider_container`) slides below the card (hidden,
+  Maps would hide its buttons too);
+- the search bar becomes Wend's glass in a continuous 16 dp shape, 12 dp in from the card's
+  edges on three sides (Wend's spacing unit; 28 − 12, concentric with the card's corners), with
+  Maps' own capsule and the Lens chip removed.
+
+When Maps moves to the main display (opened fullscreen), every view gets back what Maps last
+asked of it. Navigation's screen is left as Maps draws it.
+
 ## Adding and removing stops
 
 `TripStops` changes the stops of the trip Maps guides through Maps' own navigation, as Maps' own

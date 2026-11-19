@@ -61,6 +61,8 @@ final class GuidanceState {
             SECONDS_REMAINING = "seconds_remaining", ON_ROUTE = "on_route", DONE = "done", DISTANCE_LEFT = "distance_left",
             TIME_LEFT = "time_left", TIME_ZONE = "time_zone";
     static final String GUIDING = "GUIDING";
+    /** Whether Maps guides now, as its state last said; read by {@link PanelStyle} on Maps' main thread. */
+    static volatile boolean guiding;
     private static final String CACHE_VERSION = "2";
 
     private final TripReporter reporter;
@@ -182,6 +184,7 @@ final class GuidanceState {
         Bundle report = new Bundle();
         try {
             String kind = kind(state);
+            guiding = GUIDING.equals(kind);
             report.putString(STATE, kind);
             if (GUIDING.equals(kind)) describe(guidanceOf.invoke(null, state), drawn, report);
         } catch (ReflectiveOperationException | RuntimeException error) {
