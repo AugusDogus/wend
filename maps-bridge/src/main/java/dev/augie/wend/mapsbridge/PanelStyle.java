@@ -35,7 +35,7 @@ final class PanelStyle implements Application.ActivityLifecycleCallbacks {
     /** Wend's spacing unit and inner corner radius, in dp. */
     private static final int SPACE_DP = 12, INNER_RADIUS_DP = 16, CARD_RADIUS_DP = 28;
     /** Wend's glass (#0B0D1E, with its hairline), opaque enough to read over the map. */
-    private static final int GLASS = 0xF00B0D1E, GLASS_EDGE = 0x2EFFFFFF;
+    private static final int GLASS = 0xFC0B0D1E, GLASS_EDGE = 0x2EFFFFFF;
     /** A secondary button's fill on glass, as on Wend's media card. */
     private static final int ON_GLASS = 0x24FFFFFF;
     /** Wend's round button, in dp. */
@@ -356,7 +356,9 @@ final class PanelStyle implements Application.ActivityLifecycleCallbacks {
      */
     private void styleRoundButtons(View root, int space, float density) {
         View compass = find(root, "base_compass_button");
-        if (compass != null && compass.isShown()) round(root, compass, space, Math.round(BUTTON_DP * density), density);
+        if (compass != null && compass.isShown()) {
+            round(root, compass, space, Math.round(BUTTON_DP * density), density, turnCardBottom(root));
+        }
         hide(root, "nav_search_fab_button");
         java.util.ArrayDeque<View> queue = new java.util.ArrayDeque<>();
         queue.add(root);
@@ -430,8 +432,36 @@ final class PanelStyle implements Application.ActivityLifecycleCallbacks {
         divider.invalidate();
     }
 
-    /** {@code button} in a glass circle, moved so the circle's right edge is 12 dp in. */
-    private void round(View root, View button, int space, int diameter, float density) {
+    /** The bottom of the turn card's glass, in the window, or NaN with no turn card shown. */
+    private static float turnCardBottom(View root) {
+        View card = findClass(root, "com.google.android.libraries.geo.navcore.turncard.views.TurnCardContainerLayout");
+        if (card == null) return Float.NaN;
+        int[] at = new int[2], origin = new int[2];
+        root.getLocationInWindow(origin);
+        float bottom = Float.NaN;
+        java.util.ArrayDeque<View> queue = new java.util.ArrayDeque<>();
+        queue.add(card);
+        while (!queue.isEmpty()) {
+            View view = queue.poll();
+            if (!view.isShown()) continue;
+            if (view.getBackground() instanceof Glass) {
+                view.getLocationInWindow(at);
+                float end = at[1] - origin[1] + view.getHeight();
+                bottom = Float.isNaN(bottom) ? end : Math.max(bottom, end);
+            }
+            if (view instanceof ViewGroup) {
+                ViewGroup parent = (ViewGroup) view;
+                for (int i = 0; i < parent.getChildCount(); i++) queue.add(parent.getChildAt(i));
+            }
+        }
+        return bottom;
+    }
+
+    /**
+     * {@code button} in a glass circle, moved so the circle's right edge is 12 dp in and, under a
+     * turn card ending at {@code under} (NaN for none), its top 12 dp below it.
+     */
+    private void round(View root, View button, int space, int diameter, float density, float under) {
         View moved = button, surface = button;
         if (surface.getWidth() == 0) return;
         if (!(surface.getBackground() instanceof Round)) {
@@ -445,6 +475,18 @@ final class PanelStyle implements Application.ActivityLifecycleCallbacks {
         float shift = root.getWidth() - space - right;
         remember(moved);
         if (moved.getTranslationX() != shift) moved.setTranslationX(shift);
+        float down = styled.get(moved).translationY;
+        if (!Float.isNaN(under)) {
+            float top = at[1] - origin[1] - moved.getTranslationY() + (surface.getHeight() - diameter) / 2f;
+            down = Math.round(under + space - top);
+        }
+        if (moved.getTranslationY() != down) moved.setTranslationY(down);
+        // Moved up, it reaches above its row (Maps' compass container): its parents must not cut it.
+        for (View at2 = moved; at2.getParent() instanceof ViewGroup && at2 != root; at2 = (View) at2.getParent()) {
+            ViewGroup parent = (ViewGroup) at2.getParent();
+            if (parent.getClipChildren()) parent.setClipChildren(false);
+            if (parent == root) break;
+        }
     }
 
     /** A centered circle {@code diameter} pixels across, filled and edged. */
@@ -511,8 +553,9 @@ final class PanelStyle implements Application.ActivityLifecycleCallbacks {
 
     /**
      * Maps lays the trip bar's buttons and times out for a sheet that runs on below the screen, so
-     * in the card they sit low, 6 px over its bottom: all but the grab handle move to the middle
-     * of the bar's visible part.
+     * in the card they sit low, 6 px over its bottom. The round buttons move to the middle of the
+     * bar's visible part; the times, by their ink (the first line's capitals to the last line's
+     * baseline), to the middle of what is below the grab handle, which stays.
      */
     private void centerTripBar(View root, View circle, float density) {
         if (!(circle.getParent() instanceof View) || !(((View) circle.getParent()).getParent() instanceof ViewGroup)) return;
@@ -526,12 +569,60 @@ final class PanelStyle implements Application.ActivityLifecycleCallbacks {
         float center = at[1] - origin[1] - holder.getTranslationY() + circle.getHeight() / 2f;
         float shift = Math.round((top + bottom) / 2 - center);
         int thin = Math.round(HANDLE_HEIGHT_DP * 2 * density);
+        View handle = null, times = null;
         for (int i = 0; i < bar.getChildCount(); i++) {
             View child = bar.getChildAt(i);
-            if (child.getVisibility() != View.VISIBLE || child.getHeight() <= thin || child.getTranslationY() == shift) continue;
+            if (child.getVisibility() != View.VISIBLE) continue;
+            if (child.getHeight() <= thin) handle = child;
+            else if (child.getWidth() >= bar.getWidth() / 2) times = child;
+        }
+        for (int i = 0; i < bar.getChildCount(); i++) {
+            View child = bar.getChildAt(i);
+            if (child == handle || child == times || child.getVisibility() != View.VISIBLE || child.getTranslationY() == shift) continue;
             remember(child);
             child.setTranslationY(shift);
         }
+        if (handle == null || times == null) return;
+        handle.getLocationInWindow(at);
+        float below = at[1] - origin[1] - handle.getTranslationY() + handle.getHeight();
+        float[] ink = ink(times, origin);
+        if (ink == null) return;
+        float moved = Math.round((below + bottom) / 2 - (ink[0] + ink[1]) / 2);
+        if (times.getTranslationY() == moved) return;
+        remember(times);
+        times.setTranslationY(moved);
+    }
+
+    /**
+     * The top of the first line's capitals and the last line's baseline of the text in
+     * {@code group}, in the window less {@code group}'s translation; null without text.
+     */
+    private static float[] ink(View group, int[] origin) {
+        float top = Float.MAX_VALUE, bottom = -Float.MAX_VALUE;
+        android.graphics.Rect cap = new android.graphics.Rect();
+        int[] at = new int[2];
+        java.util.ArrayDeque<View> queue = new java.util.ArrayDeque<>();
+        queue.add(group);
+        while (!queue.isEmpty()) {
+            View view = queue.poll();
+            if (view.getVisibility() != View.VISIBLE) continue;
+            if (view instanceof android.widget.TextView && ((android.widget.TextView) view).length() > 0) {
+                android.widget.TextView text = (android.widget.TextView) view;
+                text.getPaint().getTextBounds("H", 0, 1, cap);
+                text.getLocationInWindow(at);
+                float y = at[1] - origin[1] - group.getTranslationY();
+                android.text.Layout layout = text.getLayout();
+                float last = layout == null ? text.getBaseline()
+                        : text.getExtendedPaddingTop() + layout.getLineBaseline(layout.getLineCount() - 1);
+                top = Math.min(top, y + text.getBaseline() + cap.top);
+                bottom = Math.max(bottom, y + last);
+            }
+            if (view instanceof ViewGroup) {
+                ViewGroup parent = (ViewGroup) view;
+                for (int i = 0; i < parent.getChildCount(); i++) queue.add(parent.getChildAt(i));
+            }
+        }
+        return top == Float.MAX_VALUE ? null : new float[]{top, bottom};
     }
 
     /** The sheets' grab handles (short, thin bars near their tops) in Wend's. */
