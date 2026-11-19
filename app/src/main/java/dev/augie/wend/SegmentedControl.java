@@ -6,7 +6,6 @@ import android.annotation.SuppressLint;
 import android.content.Context;
 import android.graphics.Canvas;
 import android.graphics.Typeface;
-import android.graphics.drawable.GradientDrawable;
 import android.graphics.drawable.InsetDrawable;
 import android.text.TextUtils;
 import android.view.Gravity;
@@ -45,7 +44,7 @@ final class SegmentedControl<T> extends LinearLayout {
     private final List<Option<T>> options;
     private final List<TextView> segments = new ArrayList<>();
     private final Listener<T> listener;
-    private final GradientDrawable thumb = new GradientDrawable();
+    private final SquircleDrawable thumb;
     private final int inset;
     private final Typeface regular = Typeface.create("sans-serif", Typeface.NORMAL);
     private int selected;
@@ -62,10 +61,9 @@ final class SegmentedControl<T> extends LinearLayout {
         setWillNotDraw(false);
         // Segments span the full height, so each is a 48 dp target; the thumb is drawn inset.
         setPadding(inset, 0, inset, 0);
-        setBackground(Ui.surface(context, 0x38000000, 12));
-        thumb.setColor(0x2EFFFFFF);
-        thumb.setCornerRadius(Ui.dp(context, 12 - INSET_DP));
-        thumb.setStroke(1, 0x1AFFFFFF);
+        // Continuous corners, the thumb's concentric with the track's at its inset.
+        setBackground(new SquircleDrawable(0x38000000, Ui.dp(context, 12)));
+        thumb = new SquircleDrawable(0x2EFFFFFF, Ui.dp(context, 12 - INSET_DP)).edge(0x1AFFFFFF, 1);
         for (int i = 0; i < options.size(); i++) {
             int index = i;
             TextView segment = Ui.text(context, options.get(i).label, 16, Ui.MUTED);

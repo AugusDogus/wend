@@ -99,8 +99,9 @@ final class SettingsSheet implements AppCatalog.Listener {
                 R.string.matching_app_pinned, R.string.matching_apps_pinned, this::onPicked);
 
         SettingsRows rows = new SettingsRows(activity);
-        mainHeader = rows.header(Ui.Icon.CLOSE, R.string.settings_close, this::close,
-                rows.title(R.string.settings_title));
+        // Like the drawer, the main page has no close button: dragging it down, Back, a tap
+        // outside it and Home close it.
+        mainHeader = rows.header(null, 0, null, rows.title(R.string.settings_title));
         pickerHeader = rows.header(Ui.Icon.BACK, R.string.settings_back, () -> showMain(true), picker.search());
         FrameLayout headers = new FrameLayout(activity);
         headers.addView(mainHeader, new FrameLayout.LayoutParams(-1, -1));

@@ -123,10 +123,12 @@ final class SettingsRows {
     }
 
     /** [leading button] [content] [balancing space], so the content stays centered. */
+    /** @param icon the leading button's, or null for none: a sheet closes by dragging, Back or a tap outside it */
     View header(Ui.Icon icon, int description, Runnable action, View content) {
         LinearLayout header = new LinearLayout(context);
         header.setGravity(Gravity.CENTER_VERTICAL);
-        header.addView(Ui.iconButton(context, icon, context.getString(description), action),
+        if (icon == null) header.addView(new View(context), new LinearLayout.LayoutParams(Ui.dp(context, 48), 1));
+        else header.addView(Ui.iconButton(context, icon, context.getString(description), action),
                 new LinearLayout.LayoutParams(Ui.dp(context, 48), Ui.dp(context, 48)));
         LinearLayout.LayoutParams contentLayout = new LinearLayout.LayoutParams(0, Ui.dp(context, 48), 1);
         contentLayout.setMargins(Ui.dp(context, 8), 0, Ui.dp(context, 8), 0);
