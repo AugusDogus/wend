@@ -32,6 +32,8 @@ final class AppBrowser implements AppCatalog.Listener {
     interface Chooser { void onChosen(LauncherApp app); }
 
     static final int COLUMNS = 5;
+    /** The drawer's search field's inset from each side; the recent apps' divider spans the same. */
+    static final int INSET_DP = 56;
     private static final int CELL_DP = 100;
 
     private final Activity activity;
@@ -82,7 +84,7 @@ final class AppBrowser implements AppCatalog.Listener {
         View divider = new View(activity);
         divider.setBackgroundColor(Ui.DIVIDER);
         LinearLayout.LayoutParams dividerLayout = new LinearLayout.LayoutParams(-1, 1);
-        dividerLayout.setMargins(Ui.dp(activity, 16), 0, Ui.dp(activity, 16), Ui.dp(activity, 12));
+        dividerLayout.setMargins(Ui.dp(activity, INSET_DP), 0, Ui.dp(activity, INSET_DP), Ui.dp(activity, 12));
         recentRow.addView(divider, dividerLayout);
         LinearLayout content = new LinearLayout(activity);
         content.setOrientation(LinearLayout.VERTICAL);
@@ -259,7 +261,8 @@ final class AppBrowser implements AppCatalog.Listener {
             field.clearFocus();
             return true;
         });
-        field.setBackground(Ui.surface(activity, 0x553C536A, 24));
+        // A capsule in the fill Wend's buttons have on glass.
+        field.setBackground(new SquircleDrawable(0x24FFFFFF, Ui.dp(activity, 24)));
         field.setPaddingRelative(Ui.dp(activity, 16), 0, Ui.dp(activity, 16), 0);
         field.addTextChangedListener(new TextWatcher() {
             @Override public void beforeTextChanged(CharSequence text, int start, int count, int after) { }

@@ -15,7 +15,6 @@ import java.util.List;
  */
 final class AppDrawer implements AppCatalog.Listener {
     /** As in the settings header: a 48 dp button or balancing space, then an 8 dp gap. */
-    private static final int SEARCH_INSET_DP = 56;
 
     private final AppCatalog catalog;
     private final LauncherSettings settings;
@@ -35,7 +34,7 @@ final class AppDrawer implements AppCatalog.Listener {
         // Dragging, Back, a backdrop tap and Home close the drawer, so it has no close button.
         // Equal insets keep the search field centered under the grab handle in either direction.
         FrameLayout header = new FrameLayout(activity);
-        int inset = Ui.dp(activity, SEARCH_INSET_DP);
+        int inset = Ui.dp(activity, AppBrowser.INSET_DP);
         FrameLayout.LayoutParams searchLayout = new FrameLayout.LayoutParams(-1, -1);
         searchLayout.setMargins(inset, 0, inset, 0);
         header.addView(browser.search(), searchLayout);
