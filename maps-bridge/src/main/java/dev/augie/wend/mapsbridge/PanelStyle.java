@@ -158,6 +158,7 @@ final class PanelStyle implements Application.ActivityLifecycleCallbacks {
             MapFrost.map(surface instanceof android.view.SurfaceView ? (android.view.SurfaceView) surface : null);
             float density = root.getResources().getDisplayMetrics().density;
             int space = Math.round(SPACE_DP * density);
+            scan(root);
             // Only Maps' home screen, its explore sheet and the Explore / You / Contribute tabs
             // under it, goes: a place's sheet (with Directions and Start), search results and a
             // route being planned (Start in the footer) stay.
@@ -254,7 +255,7 @@ final class PanelStyle implements Application.ActivityLifecycleCallbacks {
      * surface. Maps' contents and their colors stay.
      */
     private void styleNavigation(View root, int space, float density) {
-        View turnCard = findClass(root, "com.google.android.libraries.geo.navcore.turncard.views.TurnCardContainerLayout");
+        View turnCard = seen.turnCard;
         if (turnCard != null && turnCard.getWidth() > 0) {
             // Measured, as its parents add padding of their own: its top left goes 12 dp from the card's.
             int[] at = new int[2], origin = new int[2];
@@ -412,27 +413,79 @@ final class PanelStyle implements Application.ActivityLifecycleCallbacks {
     private void styleRoundButtons(View root, int space, float density) {
         View compass = find(root, "base_compass_button");
         if (compass != null && compass.isShown()) {
-            round(root, compass, space, Math.round(BUTTON_DP * density), density, turnCardBottom(root));
+            round(root, compass, space, Math.round(BUTTON_DP * density), density, turnCardBottom(root, seen.turnCard));
         }
         styleMenu(root, space, density);
         hide(root, "nav_search_fab_button");
-        java.util.ArrayDeque<View> queue = new java.util.ArrayDeque<>();
-        queue.add(root);
-        while (!queue.isEmpty()) {
-            View view = queue.poll();
-            if (!view.isShown()) continue;
-            Drawable background = view.getBackground();
-            if ("com.google.android.material.divider.MaterialDivider".equals(view.getClass().getName())) themeDivider(root, view, density);
-            if ("com.google.android.material.chip.Chip".equals(view.getClass().getName()) && background != null
-                    && view.getWidth() > 0 && view.getWidth() == view.getHeight() && !tinted.contains(view)) {
-                recolorFill(view, background);
-            }
-            if (view instanceof ViewGroup) {
-                ViewGroup group = (ViewGroup) view;
-                for (int i = 0; i < group.getChildCount(); i++) queue.add(group.getChildAt(i));
+        for (View divider : seen.dividers) themeDivider(root, divider, density);
+        for (View chip : seen.chips) {
+            Drawable background = chip.getBackground();
+            if (background != null && chip.getWidth() > 0 && chip.getWidth() == chip.getHeight() && !tinted.contains(chip)) {
+                recolorFill(chip, background);
             }
         }
     }
+
+    /** What one walk of Maps' views found, for this pass of styling: shown views by class, and views by description. */
+    private static final class Seen {
+        View turnCard;
+        final java.util.List<View> chips = new java.util.ArrayList<>(), dividers = new java.util.ArrayList<>();
+        /** The first view, not gone, with each of {@link #DESCRIBED}'s descriptions. */
+        final Map<String, View> described = new java.util.HashMap<>();
+    }
+
+    /** Maps' strings for the views found by their descriptions. */
+    private static final String[] DESCRIBED = {"ADD_REPORT_TITLE", "MENU_SHOW_REPORT_INCIDENT",
+            "MUTE_BUTTON_UNMUTED_SELECTED_CONTENT_DESCRIPTION", "MUTE_BUTTON_MUTE_SELECTED_CONTENT_DESCRIPTION",
+            "MUTE_BUTTON_MINIMAL_SELECTED_CONTENT_DESCRIPTION"};
+    private Seen seen = new Seen();
+    /** Each of {@link #DESCRIBED}'s texts, by name, read once. */
+    private Map<String, String> describedTexts;
+
+    /**
+     * Walks Maps' views once for everything a pass of styling looks for across the whole window,
+     * so a pass costs one walk (Maps lays out several times a second while guiding).
+     */
+    private void scan(View root) {
+        if (describedTexts == null) {
+            describedTexts = new java.util.HashMap<>();
+            for (String name : DESCRIBED) {
+                int id = root.getResources().getIdentifier(name, "string", root.getContext().getPackageName());
+                if (id != 0) describedTexts.put(root.getResources().getString(id), name);
+            }
+        }
+        Seen found = new Seen();
+        java.util.ArrayDeque<View> views = new java.util.ArrayDeque<>();
+        java.util.ArrayDeque<Boolean> shownAt = new java.util.ArrayDeque<>();
+        views.add(root);
+        shownAt.add(root.getVisibility() == View.VISIBLE);
+        while (!views.isEmpty()) {
+            View view = views.poll();
+            boolean shown = shownAt.poll() && view.getVisibility() == View.VISIBLE;
+            if (view.getVisibility() == View.GONE) continue;
+            String type = view.getClass().getName();
+            if (shown) {
+                if (found.turnCard == null && type.equals(TURN_CARD)) found.turnCard = view;
+                else if (type.equals("com.google.android.material.chip.Chip")) found.chips.add(view);
+                else if (type.equals("com.google.android.material.divider.MaterialDivider")) found.dividers.add(view);
+            }
+            CharSequence description = view.getContentDescription();
+            if (description != null) {
+                String name = describedTexts.get(description.toString());
+                if (name != null && !found.described.containsKey(name)) found.described.put(name, view);
+            }
+            if (view instanceof ViewGroup) {
+                ViewGroup group = (ViewGroup) view;
+                for (int i = 0; i < group.getChildCount(); i++) {
+                    views.add(group.getChildAt(i));
+                    shownAt.add(shown);
+                }
+            }
+        }
+        seen = found;
+    }
+
+    private static final String TURN_CARD = "com.google.android.libraries.geo.navcore.turncard.views.TurnCardContainerLayout";
 
     /**
      * Gives a round chip the fill Wend's buttons have on glass. A chip draws its fill and glyph in
@@ -507,8 +560,8 @@ final class PanelStyle implements Application.ActivityLifecycleCallbacks {
         }
         NavMenu.Targets targets = new NavMenu.Targets();
         targets.search = find(root, "nav_search_fab_button");
-        targets.report = described(root, "ADD_REPORT_TITLE", "MENU_SHOW_REPORT_INCIDENT");
-        View sound = described(root, "MUTE_BUTTON_UNMUTED_SELECTED_CONTENT_DESCRIPTION",
+        targets.report = described("ADD_REPORT_TITLE", "MENU_SHOW_REPORT_INCIDENT");
+        View sound = described("MUTE_BUTTON_UNMUTED_SELECTED_CONTENT_DESCRIPTION",
                 "MUTE_BUTTON_MUTE_SELECTED_CONTENT_DESCRIPTION", "MUTE_BUTTON_MINIMAL_SELECTED_CONTENT_DESCRIPTION");
         targets.sound = sound != null && sound.getParent() instanceof View ? (View) sound.getParent() : null;
         hold(targets.report, View.INVISIBLE);
@@ -552,33 +605,17 @@ final class PanelStyle implements Application.ActivityLifecycleCallbacks {
         return top;
     }
 
-    /** The first view, not gone, whose description is one of Maps' strings {@code names}, or null. */
-    private static View described(View root, String... names) {
-        java.util.Set<String> wanted = new java.util.HashSet<>();
+    /** The first view, not gone, whose description is one of Maps' strings {@code names}, as {@link #scan} found, or null. */
+    private View described(String... names) {
         for (String name : names) {
-            int id = root.getResources().getIdentifier(name, "string", root.getContext().getPackageName());
-            if (id != 0) wanted.add(root.getResources().getString(id));
-        }
-        if (wanted.isEmpty()) return null;
-        java.util.ArrayDeque<View> queue = new java.util.ArrayDeque<>();
-        queue.add(root);
-        while (!queue.isEmpty()) {
-            View view = queue.poll();
-            // Views hidden here stay findable; Maps' gone ones are not there.
-            if (view.getVisibility() == View.GONE) continue;
-            CharSequence description = view.getContentDescription();
-            if (description != null && wanted.contains(description.toString())) return view;
-            if (view instanceof ViewGroup) {
-                ViewGroup parent = (ViewGroup) view;
-                for (int i = 0; i < parent.getChildCount(); i++) queue.add(parent.getChildAt(i));
-            }
+            View view = seen.described.get(name);
+            if (view != null) return view;
         }
         return null;
     }
 
     /** The bottom of the turn card's glass, in the window, or NaN with no turn card shown. */
-    private static float turnCardBottom(View root) {
-        View card = findClass(root, "com.google.android.libraries.geo.navcore.turncard.views.TurnCardContainerLayout");
+    private static float turnCardBottom(View root, View card) {
         if (card == null) return Float.NaN;
         int[] at = new int[2], origin = new int[2];
         root.getLocationInWindow(origin);
@@ -985,9 +1022,16 @@ final class PanelStyle implements Application.ActivityLifecycleCallbacks {
     }
 
     private static View find(View root, String name) {
-        int id = root.getResources().getIdentifier(name, "id", root.getContext().getPackageName());
+        Integer id = IDS.get(name);
+        if (id == null) {
+            id = root.getResources().getIdentifier(name, "id", root.getContext().getPackageName());
+            IDS.put(name, id);
+        }
         return id == 0 ? null : root.findViewById(id);
     }
+
+    /** Maps' view ids by name, looked up once (a lookup by name is slow). */
+    private static final Map<String, Integer> IDS = new java.util.HashMap<>();
 
     /** Wend's glass in continuous corners: the same curve Wend draws, from figma-squircle's math. */
     static final class Glass extends Drawable {
