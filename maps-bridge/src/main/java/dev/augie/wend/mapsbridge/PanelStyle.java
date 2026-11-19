@@ -36,6 +36,8 @@ final class PanelStyle implements Application.ActivityLifecycleCallbacks {
     private static final int SPACE_DP = 12, INNER_RADIUS_DP = 16, CARD_RADIUS_DP = 28;
     /** Wend's glass (#0B0D1E, with its hairline), opaque enough to read over the map. */
     private static final int GLASS = 0xFC0B0D1E, GLASS_EDGE = 0x2EFFFFFF;
+    /** The tint over the frosted map ({@link MapFrost}): Wend's cards' glass. */
+    private static final int FROSTED = 0x9E0B0D1E;
     /** A secondary button's fill on glass, as on Wend's media card. */
     private static final int ON_GLASS = 0x24FFFFFF;
     /** Wend's round button, in dp. */
@@ -143,8 +145,12 @@ final class PanelStyle implements Application.ActivityLifecycleCallbacks {
             boolean inPanel = display != null && display.getDisplayId() != Display.DEFAULT_DISPLAY;
             if (!inPanel) {
                 restoreAll();
+                MapFrost.stop();
                 return;
             }
+            View frame = find(root, "map_frame");
+            View surface = frame instanceof ViewGroup && ((ViewGroup) frame).getChildCount() > 0 ? ((ViewGroup) frame).getChildAt(0) : null;
+            MapFrost.map(surface instanceof android.view.SurfaceView ? (android.view.SurfaceView) surface : null);
             float density = root.getResources().getDisplayMetrics().density;
             int space = Math.round(SPACE_DP * density);
             // Planning a route, the footer holds Start and the sheet the routes: both stay.
@@ -492,12 +498,15 @@ final class PanelStyle implements Application.ActivityLifecycleCallbacks {
     /** A centered circle {@code diameter} pixels across, filled and edged. */
     private static final class Round extends Drawable {
         private final Paint fill = new Paint(Paint.ANTI_ALIAS_FLAG), edge = new Paint(Paint.ANTI_ALIAS_FLAG);
+        private final Paint tint = new Paint(Paint.ANTI_ALIAS_FLAG);
+        private final Path circle = new Path();
         private final float diameter;
 
         /** @param edgeColor the hairline's color, or 0 for none */
         Round(float diameter, float density, int fillColor, int edgeColor) {
             this.diameter = diameter;
             fill.setColor(fillColor);
+            tint.setColor(FROSTED);
             edge.setStyle(Paint.Style.STROKE);
             edge.setStrokeWidth(Math.max(1, density / 2));
             edge.setColor(edgeColor);
@@ -506,7 +515,11 @@ final class PanelStyle implements Application.ActivityLifecycleCallbacks {
         @Override public void draw(Canvas canvas) {
             Rect bounds = getBounds();
             float radius = Math.min(diameter, Math.min(bounds.width(), bounds.height())) / 2;
-            canvas.drawCircle(bounds.exactCenterX(), bounds.exactCenterY(), radius, fill);
+            // Glass over the map frosts it; a button on a sheet's glass keeps its own fill.
+            circle.rewind();
+            circle.addCircle(bounds.exactCenterX(), bounds.exactCenterY(), radius, Path.Direction.CW);
+            if (fill.getColor() == GLASS && MapFrost.draw(canvas, this, circle)) canvas.drawPath(circle, tint);
+            else canvas.drawCircle(bounds.exactCenterX(), bounds.exactCenterY(), radius, fill);
             if (edge.getColor() != 0) canvas.drawCircle(bounds.exactCenterX(), bounds.exactCenterY(), radius - edge.getStrokeWidth() / 2, edge);
         }
 
@@ -522,8 +535,29 @@ final class PanelStyle implements Application.ActivityLifecycleCallbacks {
     }
 
     /** The glass's color, opaque, for what must hide what scrolls under it. */
-    private static final class Cover extends android.graphics.drawable.ColorDrawable {
-        Cover() { super(GLASS | 0xFF000000); }
+    private static final class Cover extends Drawable {
+        private final Paint fill = new Paint(), tint = new Paint();
+        private final Path rect = new Path();
+
+        Cover() {
+            fill.setColor(GLASS | 0xFF000000);
+            tint.setColor(FROSTED);
+        }
+
+        @Override protected void onBoundsChange(Rect bounds) {
+            rect.rewind();
+            rect.addRect(new RectF(bounds), Path.Direction.CW);
+        }
+
+        @Override public void draw(Canvas canvas) {
+            // The frosted map is opaque, so it hides what scrolls under it as well as the fill would.
+            if (MapFrost.draw(canvas, this, rect)) canvas.drawPath(rect, tint);
+            else canvas.drawPath(rect, fill);
+        }
+
+        @Override public void setAlpha(int alpha) { }
+        @Override public void setColorFilter(ColorFilter filter) { }
+        @Override public int getOpacity() { return PixelFormat.OPAQUE; }
     }
 
     /**
@@ -818,6 +852,7 @@ final class PanelStyle implements Application.ActivityLifecycleCallbacks {
 
     /** Wend's glass in continuous corners: the same curve Wend draws, from figma-squircle's math. */
     private static final class Glass extends Drawable {
+        private final Paint tint = new Paint(Paint.ANTI_ALIAS_FLAG);
         private final Paint fill = new Paint(Paint.ANTI_ALIAS_FLAG), edge = new Paint(Paint.ANTI_ALIAS_FLAG);
         private final Path path = new Path();
         private final float top, bottom;
@@ -829,6 +864,7 @@ final class PanelStyle implements Application.ActivityLifecycleCallbacks {
             this.top = top;
             this.bottom = bottom;
             fill.setColor(GLASS);
+            tint.setColor(FROSTED);
             edge.setStyle(Paint.Style.STROKE);
             edge.setStrokeWidth(Math.max(1, density / 2));
             edge.setColor(GLASS_EDGE);
@@ -846,7 +882,8 @@ final class PanelStyle implements Application.ActivityLifecycleCallbacks {
         }
 
         @Override public void draw(Canvas canvas) {
-            canvas.drawPath(path, fill);
+            if (MapFrost.draw(canvas, this, path)) canvas.drawPath(path, tint);
+            else canvas.drawPath(path, fill);
             if (bottom > 0 || top == 0) {
                 canvas.drawPath(path, edge);
                 return;
