@@ -22,9 +22,7 @@ final class AppDrawer implements AppCatalog.Listener {
     private final BottomSheet sheet;
     private final AppBrowser browser;
 
-    /** @param openSettings runs from the Settings button in the drawer's header */
-    AppDrawer(Activity activity, AppCatalog catalog, LauncherSettings settings, FrostedBackdrop backdrop,
-            Runnable openSettings) {
+    AppDrawer(Activity activity, AppCatalog catalog, LauncherSettings settings, FrostedBackdrop backdrop) {
         long started = SystemClock.uptimeMillis();
         this.catalog = catalog;
         this.settings = settings;
@@ -35,16 +33,12 @@ final class AppDrawer implements AppCatalog.Listener {
             AppLaunch.open(activity, app);
         });
         // Dragging, Back, a backdrop tap and Home close the drawer, so it has no close button.
-        // Equal insets keep the search field centered under the grab handle in either direction;
-        // the right one holds Settings, which the home screen no longer shows.
+        // Equal insets keep the search field centered under the grab handle in either direction.
         FrameLayout header = new FrameLayout(activity);
         int inset = Ui.dp(activity, SEARCH_INSET_DP);
         FrameLayout.LayoutParams searchLayout = new FrameLayout.LayoutParams(-1, -1);
         searchLayout.setMargins(inset, 0, inset, 0);
         header.addView(browser.search(), searchLayout);
-        int button = Ui.dp(activity, 48);
-        header.addView(Ui.iconButton(activity, Ui.Icon.SETTINGS, "Settings", openSettings),
-                new FrameLayout.LayoutParams(button, button, android.view.Gravity.END | android.view.Gravity.CENTER_VERTICAL));
         sheet = new BottomSheet(activity, backdrop, SheetGlass.Density.LIGHT, "App drawer", header,
                 browser.body(), browser::reset);
         catalog.addListener(this);
@@ -59,6 +53,23 @@ final class AppDrawer implements AppCatalog.Listener {
         showRecent();
         sheet.show();
     }
+
+    /**
+     * Opens the drawer under a finger that swipes up the dock: it rises {@code up} pixels from the
+     * bottom of the screen and follows each later call, until {@link #release}.
+     */
+    void follow(float up) {
+        if (!sheet.following()) {
+            catalog.retryIfFailed();
+            showRecent();
+        }
+        sheet.follow(up);
+    }
+
+    boolean following() { return sheet.following(); }
+
+    /** The finger lifted at {@code upVelocity} pixels a second: the drawer settles open or slides away. */
+    void release(float upVelocity) { sheet.release(upVelocity); }
 
     @Override public void onAppsChanged(AppCatalog catalog) { showRecent(); }
 

@@ -90,6 +90,9 @@ final class BottomSheet {
     private long requestedAt;
     private float offset;
     private float dragOrigin;
+    /** Whether a finger outside the sheet (the dock's swipe up) is moving it, and how far up it has gone. */
+    private boolean following;
+    private float followed;
 
     /** {@code backdrop} may be shared by several sheets; its owner releases it. */
     BottomSheet(Activity activity, FrostedBackdrop backdrop, SheetGlass.Density density, String name,
@@ -136,7 +139,8 @@ final class BottomSheet {
         panel.addView(handle(), new LinearLayout.LayoutParams(-1, Ui.dp(activity, HANDLE_ZONE_DP)));
         panel.addView(header, new LinearLayout.LayoutParams(-1, Ui.dp(activity, 48)));
         LinearLayout.LayoutParams bodyLayout = new LinearLayout.LayoutParams(-1, 0, 1);
-        bodyLayout.topMargin = Ui.dp(activity, 8);
+        // Room between the header (the drawer's search field) and the content under it.
+        bodyLayout.topMargin = Ui.dp(activity, 16);
         panel.addView(body, bodyLayout);
         FrameLayout.LayoutParams panelLayout = new FrameLayout.LayoutParams(-1, -1, Gravity.TOP);
         panelLayout.topMargin = gap;
@@ -177,6 +181,44 @@ final class BottomSheet {
                 return true;
             }
         });
+    }
+
+    boolean following() { return following; }
+
+    /**
+     * Opens the sheet under a finger outside it that has moved {@code up} pixels up, or moves it
+     * there: it follows the finger 1:1 once its backdrop is captured.
+     */
+    void follow(float up) {
+        followed = Math.max(0, up);
+        if (!following) {
+            following = true;
+            if (phase == Phase.HIDDEN) {
+                show();
+                return;
+            }
+        }
+        if (phase == Phase.CAPTURING || phase == Phase.HIDDEN || phase == Phase.CLOSING) return;
+        cancel(motion);
+        phase = Phase.DRAGGING;
+        setOffset(Math.max(0, travel - followed));
+    }
+
+    /** The finger moving the sheet lifted at {@code upVelocity} pixels a second: it settles open or slides away. */
+    void release(float upVelocity) {
+        if (!following) return;
+        following = false;
+        if (phase == Phase.CAPTURING) {
+            // Lifted before the sheet could move: a swipe that got anywhere opens it as a tap does.
+            if (followed <= 0) dismiss();
+            return;
+        }
+        if (phase != Phase.DRAGGING) return;
+        SheetDrag.Release decision = drag.releaseRising(offset, travel, -upVelocity);
+        Log.i("Wend", name + " drawn up to " + Math.round(100 * offset / travel) + "% down, released at "
+                + Math.round(upVelocity / activity.getResources().getDisplayMetrics().density) + " dp/s up: " + decision);
+        if (decision == SheetDrag.Release.DISMISS) close();
+        else animateTo(0, SETTLE_MS, Phase.SETTLING, () -> phase = Phase.OPEN);
     }
 
     /** Slides the sheet away, then removes its window. */
@@ -226,6 +268,12 @@ final class BottomSheet {
         cleanCapture = capture.isTaken();
         Log.i("Wend", name + " started opening " + (SystemClock.uptimeMillis() - requestedAt)
                 + " ms after the request because " + reason);
+        if (following) {
+            // A finger is still on the dock: the sheet starts where it has reached and follows it.
+            phase = Phase.DRAGGING;
+            setOffset(Math.max(0, travel - followed));
+            return;
+        }
         animateTo(0, ENTER_MS, Phase.OPENING, () -> phase = Phase.OPEN);
     }
 
@@ -314,6 +362,7 @@ final class BottomSheet {
         cancel(motion);
         cancel(frosting);
         opening = null;
+        following = false;
         phase = Phase.HIDDEN;
         setOffset(travel);
         listener.onDismissed();

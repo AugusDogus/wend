@@ -158,8 +158,16 @@ final class LayoutPreview extends View {
     private void drawDock(Canvas canvas) {
         glass(canvas, CONTENT_X, BAR_TOP, CONTENT_X + CONTENT_W, BAR_TOP + DockLayout.BAR_DP);
         float middle = BAR_TOP + DockLayout.BAR_DP / 2f;
-        // Pins from the left, each cut to the bar's inner corners, as in Dock.
-        float x = CONTENT_X + Ui.SPACE_DP;
+        float left = CONTENT_X + Ui.SPACE_DP, right = CONTENT_X + CONTENT_W - Ui.SPACE_DP;
+        // The clock and date at the left end, as in Dock.
+        fill.setColor(0xCCF1F6FB);
+        bar(canvas, left, middle - 13, 48, 14);
+        fill.setColor(0x80A8B9CC);
+        bar(canvas, left, middle + 5, 64, 8);
+        // Pins centered between the ends, each cut to the bar's inner corners.
+        int count = dockIcons.size();
+        float width = count * DockLayout.BUTTON_DP + Math.max(0, count - 1) * DockLayout.GAP_DP;
+        float x = CONTENT_X + (CONTENT_W - width) / 2;
         for (Bitmap bitmap : dockIcons) {
             rect.set(x, middle - DockLayout.BUTTON_DP / 2f, x + DockLayout.BUTTON_DP, middle + DockLayout.BUTTON_DP / 2f);
             canvas.save();
@@ -168,15 +176,15 @@ final class LayoutPreview extends View {
             canvas.restore();
             x += DockLayout.SLOT_DP;
         }
-        // The drawer's grab handle at the bar's top center, and the clock and date at its right end.
+        // Settings at the right end, and the drawer's grab handle at the top center.
+        float settings = right - DockLayout.BUTTON_DP / 2f;
+        stroke.setColor(0xCCF1F6FB);
+        stroke.setStrokeWidth(2.5f);
+        canvas.drawLine(settings - 10, middle - 5, settings + 10, middle - 5, stroke);
+        canvas.drawLine(settings - 10, middle + 5, settings + 10, middle + 5, stroke);
         fill.setColor(0x66FFFFFF);
         float center = CONTENT_X + CONTENT_W / 2;
         bar(canvas, center - 18, BAR_TOP + (Ui.SPACE_DP - 4) / 2f, 36, 4);
-        float right = CONTENT_X + CONTENT_W - Ui.SPACE_DP;
-        fill.setColor(0xCCF1F6FB);
-        bar(canvas, right - 56, middle - 14, 56, 15);
-        fill.setColor(0x80A8B9CC);
-        bar(canvas, right - 44, middle + 6, 44, 8);
     }
 
     /** The media card, its art, text and controls centered, revealed within whatever width it has. */

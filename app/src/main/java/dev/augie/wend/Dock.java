@@ -9,6 +9,7 @@ import android.graphics.RectF;
 import android.view.Gravity;
 import android.view.MotionEvent;
 import android.view.View;
+import android.view.VelocityTracker;
 import android.view.ViewConfiguration;
 import android.view.accessibility.AccessibilityNodeInfo;
 import android.widget.FrameLayout;
@@ -20,19 +21,26 @@ import java.util.HashMap;
 import java.util.Map;
 
 /**
- * The launcher's bar along the bottom of the screen, a glass card like the panels above it: the
- * pinned apps on the left and the clock and date on the right, all {@link Ui#SPACE_DP} in from its
- * edges. A grab handle at its top center opens the app drawer, as does a swipe up anywhere on the
- * bar: the drawer is a sheet that rises from it. Settings is in the drawer's header. Pins draw the
- * catalog's cached icons, cut to the bar's inner corners, and follow installs, removals and pin
- * changes live. A pin whose app is not installed is skipped here but stays stored. If the app list
- * cannot load, the pins come from PackageManager instead (see AppCatalog.pinnedApp).
+ * The launcher's bar along the bottom of the screen, a glass card like the panels above it, its
+ * contents {@link Ui#SPACE_DP} in from its edges: the clock and date at its left end, Settings at
+ * its right, and the pinned apps centered between them. A grab handle at its top center shows that
+ * the app drawer is under it: a swipe up anywhere on the bar draws the drawer up under the finger.
+ * Pins draw the catalog's cached icons, cut to the bar's inner corners, and follow installs,
+ * removals and pin changes live. A pin whose app is not installed is skipped here but stays
+ * stored. If the app list cannot load, the pins come from PackageManager instead (see
+ * AppCatalog.pinnedApp).
  */
 @SuppressLint("ViewConstructor")
 final class Dock extends FrameLayout implements AppCatalog.Listener {
     interface Actions {
         void openApp(String packageName);
+        /** Opens the drawer at once, as for accessibility services. */
         void showApps();
+        /** A swipe up the bar has gone {@code up} pixels: the drawer follows it. */
+        void dragApps(float up);
+        /** That swipe ended at {@code upVelocity} pixels a second. */
+        void releaseApps(float upVelocity);
+        void showSettings();
     }
 
     private static final int FADE_MS = 150;
@@ -42,12 +50,15 @@ final class Dock extends FrameLayout implements AppCatalog.Listener {
     private final LinearLayout slots;
     private final Map<String, ImageButton> buttons = new HashMap<>();
     private final int slop;
+    private final Paint handle = new Paint(Paint.ANTI_ALIAS_FLAG);
+    private final RectF handleShape = new RectF();
     private DockPins pins;
     /** The pins are reserved as empty slots until the catalog first loads. */
     private boolean waitingForApps = true;
-    /** Where a touch went down, and whether it has become a swipe up that opened the drawer. */
+    /** Where a touch went down, whether it has become a swipe up the bar, and how fast it moves. */
     private float downX, downY;
-    private boolean swiped;
+    private boolean swiping;
+    private VelocityTracker velocity;
 
     Dock(Context context, AppCatalog catalog, DockPins pins, Actions actions) {
         super(context);
@@ -56,78 +67,82 @@ final class Dock extends FrameLayout implements AppCatalog.Listener {
         this.pins = pins;
         slop = ViewConfiguration.get(context).getScaledTouchSlop();
         setBackground(Ui.glass(context));
-        int space = Ui.dp(context, Ui.SPACE_DP);
+        setWillNotDraw(false);
+        handle.setColor(0x66FFFFFF);
+        int space = Ui.dp(context, Ui.SPACE_DP), side = Ui.dp(context, DockLayout.SIDE_DP);
         LinearLayout row = new LinearLayout(context);
         row.setOrientation(LinearLayout.HORIZONTAL);
         row.setGravity(Gravity.CENTER_VERTICAL);
+        // The clock and date, left-aligned and as wide as the Settings end, so the pins stay centered.
+        LinearLayout time = new LinearLayout(context);
+        time.setOrientation(LinearLayout.VERTICAL);
+        time.setGravity(Gravity.CENTER_VERTICAL | Gravity.START);
+        TextClock clock = new TextClock(context);
+        clock.setFormat12Hour("h:mm");
+        clock.setFormat24Hour("HH:mm");
+        clock.setTextColor(Ui.TEXT);
+        clock.setTextSize(22);
+        clock.setTypeface(Ui.medium());
+        clock.setIncludeFontPadding(false);
+        time.addView(clock, new LinearLayout.LayoutParams(-2, -2));
+        TextClock date = new TextClock(context);
+        date.setFormat12Hour("EEE, MMM d");
+        date.setFormat24Hour("EEE d MMM");
+        date.setTextColor(Ui.MUTED);
+        date.setTextSize(13);
+        date.setIncludeFontPadding(false);
+        LinearLayout.LayoutParams dateLayout = new LinearLayout.LayoutParams(-2, -2);
+        dateLayout.topMargin = Ui.dp(context, 4);
+        time.addView(date, dateLayout);
+        if (BuildConfig.WINDOWED_MAPS) time.setVisibility(View.INVISIBLE);
+        row.addView(time, new LinearLayout.LayoutParams(side, -1));
+        row.addView(new View(context), new LinearLayout.LayoutParams(0, 1, 1));
         slots = new LinearLayout(context);
         slots.setOrientation(LinearLayout.HORIZONTAL);
         slots.setGravity(Gravity.CENTER_VERTICAL);
         row.addView(slots, new LinearLayout.LayoutParams(-2, -1));
         row.addView(new View(context), new LinearLayout.LayoutParams(0, 1, 1));
-        LinearLayout time = new LinearLayout(context);
-        time.setOrientation(LinearLayout.VERTICAL);
-        time.setGravity(Gravity.CENTER_VERTICAL | Gravity.END);
-        TextClock clock = new TextClock(context);
-        clock.setFormat12Hour("h:mm");
-        clock.setFormat24Hour("HH:mm");
-        clock.setTextColor(Ui.TEXT);
-        clock.setTextSize(24);
-        clock.setTypeface(Ui.medium());
-        clock.setIncludeFontPadding(false);
-        clock.setGravity(Gravity.END);
-        time.addView(clock, new LinearLayout.LayoutParams(-1, -2));
-        TextClock date = new TextClock(context);
-        date.setFormat12Hour("EEE d MMM");
-        date.setFormat24Hour("EEE d MMM");
-        date.setTextColor(Ui.MUTED);
-        date.setTextSize(12);
-        date.setIncludeFontPadding(false);
-        date.setGravity(Gravity.END);
-        LinearLayout.LayoutParams dateLayout = new LinearLayout.LayoutParams(-1, -2);
-        dateLayout.topMargin = Ui.dp(context, 4);
-        time.addView(date, dateLayout);
-        if (BuildConfig.WINDOWED_MAPS) time.setVisibility(View.GONE);
-        row.addView(time, new LinearLayout.LayoutParams(Ui.dp(context, DockLayout.CLOCK_DP), -1));
+        FrameLayout end = new FrameLayout(context);
+        int target = Ui.dp(context, DockLayout.BUTTON_DP);
+        ImageButton settings = Ui.iconButton(context, Ui.Icon.SETTINGS, "Settings", actions::showSettings);
+        settings.setBackground(Ui.ripple(context, Ui.INNER_RADIUS_DP));
+        // Its glyph, not its 48 dp target, lines up with the bar's padding, as the clock's text does.
+        LayoutParams settingsLayout = new LayoutParams(target, target, Gravity.END | Gravity.CENTER_VERTICAL);
+        settingsLayout.rightMargin = -settings.getPaddingRight();
+        end.addView(settings, settingsLayout);
+        end.setClipChildren(false);
+        row.setClipChildren(false);
+        row.addView(end, new LinearLayout.LayoutParams(side, -1));
         LayoutParams rowLayout = new LayoutParams(-1, -1);
         rowLayout.setMargins(space, space, space, space);
         addView(row, rowLayout);
-        addView(new Handle(context), new LayoutParams(Ui.dp(context, DockLayout.HANDLE_DP), -1, Gravity.CENTER_HORIZONTAL));
+        // Services that cannot swipe open the drawer through this action on the bar.
+        setAccessibilityDelegate(new AccessibilityDelegate() {
+            @Override public void onInitializeAccessibilityNodeInfo(View host, AccessibilityNodeInfo info) {
+                super.onInitializeAccessibilityNodeInfo(host, info);
+                info.addAction(new AccessibilityNodeInfo.AccessibilityAction(R.id.action_all_apps, "All apps"));
+            }
+
+            @Override public boolean performAccessibilityAction(View host, int action, android.os.Bundle arguments) {
+                if (action != R.id.action_all_apps) return super.performAccessibilityAction(host, action, arguments);
+                actions.showApps();
+                return true;
+            }
+        });
         catalog.addListener(this);
         render();
     }
 
-    /**
-     * The drawer's grab handle, as the sheet draws its own: a short pill at the bar's top center.
-     * The whole bar's height around it is its touch target; a tap opens the drawer.
-     */
-    private final class Handle extends View {
-        private final Paint pill = new Paint(Paint.ANTI_ALIAS_FLAG);
-        private final RectF shape = new RectF();
-
-        Handle(Context context) {
-            super(context);
-            pill.setColor(0x66FFFFFF);
-            setContentDescription("All apps");
-            setFocusable(true);
-            setOnClickListener(v -> actions.showApps());
-            setBackground(Ui.ripple(context, Ui.INNER_RADIUS_DP));
-        }
-
-        @Override protected void onDraw(Canvas canvas) {
-            float width = Ui.dp(getContext(), 36), height = Ui.dp(getContext(), 4);
-            float top = (Ui.dp(getContext(), Ui.SPACE_DP) - height) / 2;
-            shape.set((getWidth() - width) / 2, top, (getWidth() + width) / 2, top + height);
-            canvas.drawRoundRect(shape, height / 2, height / 2, pill);
-        }
-
-        @Override public void onInitializeAccessibilityNodeInfo(AccessibilityNodeInfo info) {
-            super.onInitializeAccessibilityNodeInfo(info);
-            info.setClassName("android.widget.Button");
-        }
+    /** The drawer's grab handle, as the sheet draws its own: a short pill in the bar's top padding. */
+    @Override protected void dispatchDraw(Canvas canvas) {
+        super.dispatchDraw(canvas);
+        float width = Ui.dp(getContext(), 36), height = Ui.dp(getContext(), 4);
+        float top = (Ui.dp(getContext(), Ui.SPACE_DP) - height) / 2;
+        handleShape.set((getWidth() - width) / 2, top, (getWidth() + width) / 2, top + height);
+        canvas.drawRoundRect(handleShape, height / 2, height / 2, handle);
     }
 
-    /** A swipe up anywhere on the bar, even one that starts on a pin, opens the drawer. */
+    /** A swipe up anywhere on the bar, even one that starts on a pin, draws the drawer up. */
     @Override public boolean onInterceptTouchEvent(MotionEvent event) { return track(event); }
 
     @Override public boolean onTouchEvent(MotionEvent event) {
@@ -136,21 +151,38 @@ final class Dock extends FrameLayout implements AppCatalog.Listener {
     }
 
     private boolean track(MotionEvent event) {
+        if (velocity == null) velocity = VelocityTracker.obtain();
+        velocity.addMovement(event);
         switch (event.getActionMasked()) {
             case MotionEvent.ACTION_DOWN:
                 downX = event.getX();
                 downY = event.getY();
-                swiped = false;
+                swiping = false;
                 return false;
-            case MotionEvent.ACTION_MOVE:
+            case MotionEvent.ACTION_MOVE: {
                 float up = downY - event.getY(), across = Math.abs(event.getX() - downX);
-                if (!swiped && up > 2 * slop && up > across) {
-                    swiped = true;
-                    actions.showApps();
+                if (!swiping && up > 2 * slop && up > across) {
+                    swiping = true;
+                    // The drawer starts where the finger is now, not where it crossed the slop.
+                    downY = event.getY() + up;
                 }
-                return swiped;
+                if (swiping) actions.dragApps(downY - event.getY());
+                return swiping;
+            }
+            case MotionEvent.ACTION_UP:
+            case MotionEvent.ACTION_CANCEL: {
+                boolean was = swiping;
+                if (swiping) {
+                    velocity.computeCurrentVelocity(1000);
+                    actions.releaseApps(-velocity.getYVelocity());
+                }
+                swiping = false;
+                velocity.recycle();
+                velocity = null;
+                return was;
+            }
             default:
-                return swiped;
+                return swiping;
         }
     }
 

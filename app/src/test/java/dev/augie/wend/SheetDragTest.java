@@ -65,4 +65,12 @@ public class SheetDragTest {
     }
 
     private static float dpPerSecond(float value) { return value * DENSITY; }
+
+    @Test public void aSheetDrawnUpFromBelowOpensPastAQuarterOrOnAFlickUp() {
+        SheetDrag drag = new SheetDrag(1);
+        assertEquals("A quarter of the way up", SheetDrag.Release.SETTLE, drag.releaseRising(750, 1000, 0));
+        assertEquals("Less than that", SheetDrag.Release.DISMISS, drag.releaseRising(800, 1000, 0));
+        assertEquals("A flick up from low", SheetDrag.Release.SETTLE, drag.releaseRising(950, 1000, -600));
+        assertEquals("A flick back down from high", SheetDrag.Release.DISMISS, drag.releaseRising(100, 1000, 600));
+    }
 }

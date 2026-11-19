@@ -62,6 +62,12 @@ public final class MainActivity extends Activity {
         dock = new Dock(this, AppCatalog.get(this), settings.dockPins(dockCapacity), new Dock.Actions() {
             @Override public void openApp(String packageName) { AppLaunch.open(MainActivity.this, packageName); }
             @Override public void showApps() { MainActivity.this.showApps(); }
+            @Override public void dragApps(float up) {
+                if (!drawer().following()) media.videoCardCovered();
+                drawer().follow(up);
+            }
+            @Override public void releaseApps(float upVelocity) { drawer().release(upVelocity); }
+            @Override public void showSettings() { MainActivity.this.showSettings(); }
         });
         // Glass cards over the moving background: Maps and media side by side, the dock bar below.
         int margin = Ui.dp(this, Ui.MARGIN_DP);
@@ -86,7 +92,7 @@ public final class MainActivity extends Activity {
         setContentView(screen);
         // Build the sheets and their tiles when the launcher is idle, not on the first tap.
         Looper.myQueue().addIdleHandler(() -> {
-            if (drawer == null && !isDestroyed()) drawer = new AppDrawer(this, AppCatalog.get(this), settings, backdrop, this::settingsFromDrawer);
+            if (drawer == null && !isDestroyed()) drawer = new AppDrawer(this, AppCatalog.get(this), settings, backdrop);
             return false;
         });
         Looper.myQueue().addIdleHandler(() -> {
@@ -105,8 +111,7 @@ public final class MainActivity extends Activity {
 
     private void showApps() {
         media.videoCardCovered();
-        if (drawer == null) drawer = new AppDrawer(this, AppCatalog.get(this), settings, backdrop, this::settingsFromDrawer);
-        drawer.show();
+        drawer().show();
     }
 
     private void openMusic() { AppLaunch.open(this, media.musicPackage()); }
@@ -200,10 +205,9 @@ public final class MainActivity extends Activity {
         }
     }
 
-    /** The drawer's Settings button: the drawer gives way to the settings sheet. */
-    private void settingsFromDrawer() {
-        if (drawer != null) drawer.dismiss();
-        showSettings();
+    private AppDrawer drawer() {
+        if (drawer == null) drawer = new AppDrawer(this, AppCatalog.get(this), settings, backdrop);
+        return drawer;
     }
 
     private void showSettings() {

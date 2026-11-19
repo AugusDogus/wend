@@ -24,6 +24,16 @@ final class SheetDrag {
         overdragLimit = OVERDRAG_DP * density;
     }
 
+    /**
+     * A sheet drawn up from below by a finger outside it: a quarter of the way up, or a flick up,
+     * opens it, as a quarter of the way down or a flick down closes an open one.
+     */
+    Release releaseRising(float offset, float height, float velocity) {
+        if (velocity <= -flingVelocity) return Release.SETTLE;
+        if (velocity >= flingVelocity) return Release.DISMISS;
+        return height - offset >= height * DISMISS_FRACTION ? Release.SETTLE : Release.DISMISS;
+    }
+
     Release release(float offset, float height, float velocity) {
         if (velocity >= flingVelocity) return Release.DISMISS;
         if (velocity <= -flingVelocity) return Release.SETTLE;
