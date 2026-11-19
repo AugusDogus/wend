@@ -42,20 +42,26 @@ final class MovingBackground extends TextureView implements TextureView.SurfaceT
 
     static final int FPS = 30, SCALE = 4;
 
-    /** Pixels of one probe, with where they belong in this view's pixels. */
+    /** Pixels of one probe, with where they belong in this view's pixels and the frame they are from. */
     static final class Pixels {
         final Bitmap bitmap;
         final RectF at;
+        /** The frame's presentation time, which the view's texture reports once it shows that frame. */
+        final long frame;
 
-        Pixels(Bitmap bitmap, RectF at) {
+        Pixels(Bitmap bitmap, RectF at, long frame) {
             this.bitmap = bitmap;
             this.at = at;
+            this.frame = frame;
         }
     }
 
+    /** How many recent frames' pixels are kept, so a probe can match the frame on screen. */
+    private static final int KEPT_FRAMES = 4;
+
     private final Handler main = new Handler(Looper.getMainLooper());
     private final Map<Watcher, Rect> probes = new HashMap<>();
-    private final Map<Watcher, Pixels> probed = new HashMap<>();
+    private final Map<Watcher, java.util.ArrayDeque<Pixels>> probed = new HashMap<>();
     private Renderer renderer;
     private boolean active;
 
@@ -86,8 +92,22 @@ final class MovingBackground extends TextureView implements TextureView.SurfaceT
         if (renderer != null) renderer.probes(bufferProbes());
     }
 
-    /** @return the pixels last copied for {@code watcher}, or null before the first frame or without OpenGL */
-    Pixels probed(Watcher watcher) { return probed.get(watcher); }
+    /**
+     * @return the pixels copied for {@code watcher} from the frame this view shows now (or the
+     *     newest before it), so a probe never runs a frame ahead of the background around it; null
+     *     before the first frame or without OpenGL
+     */
+    Pixels probed(Watcher watcher) {
+        java.util.ArrayDeque<Pixels> kept = probed.get(watcher);
+        if (kept == null || kept.isEmpty()) return null;
+        SurfaceTexture texture = getSurfaceTexture();
+        long shown = texture == null ? Long.MAX_VALUE : texture.getTimestamp();
+        Pixels best = null;
+        for (Pixels pixels : kept) {
+            if (pixels.frame <= shown && (best == null || pixels.frame > best.frame)) best = pixels;
+        }
+        return best != null ? best : kept.peekFirst();
+    }
 
     @Override public void onSurfaceTextureAvailable(SurfaceTexture texture, int width, int height) {
         texture.setDefaultBufferSize(scaled(width), scaled(height));
@@ -108,11 +128,19 @@ final class MovingBackground extends TextureView implements TextureView.SurfaceT
         return true;
     }
 
-    @Override public void onSurfaceTextureUpdated(SurfaceTexture texture) { }
+    /** This view now shows a newer frame: the probes redraw to match it. */
+    @Override public void onSurfaceTextureUpdated(SurfaceTexture texture) {
+        for (Watcher watcher : new ArrayList<>(probes.keySet())) watcher.frame();
+    }
 
-    /** A frame was drawn with these probes' pixels; it shows with the next frame of this view. Main thread. */
+    /** A frame was drawn with these probes' pixels; it shows with a coming frame of this view. Main thread. */
     private void delivered(Map<Watcher, Pixels> pixels) {
-        probed.putAll(pixels);
+        for (Map.Entry<Watcher, Pixels> entry : pixels.entrySet()) {
+            java.util.ArrayDeque<Pixels> kept = probed.get(entry.getKey());
+            if (kept == null) probed.put(entry.getKey(), kept = new java.util.ArrayDeque<>());
+            kept.addFirst(entry.getValue());
+            while (kept.size() > KEPT_FRAMES) kept.removeLast();
+        }
         for (Watcher watcher : new ArrayList<>(pixels.keySet())) {
             if (probes.containsKey(watcher)) watcher.frame();
         }
@@ -164,7 +192,7 @@ final class MovingBackground extends TextureView implements TextureView.SurfaceT
         private boolean active, scheduled, failed, ready;
         /** The animation's own clock, in seconds while active, and when the last frame was drawn. */
         private float seconds;
-        private long lastFrame;
+        private long lastFrame, frames;
 
         Renderer(SurfaceTexture texture, int viewWidth, int viewHeight, Delivery delivery) {
             this.texture = texture;
@@ -285,13 +313,16 @@ final class MovingBackground extends TextureView implements TextureView.SurfaceT
                 bufferHeight = height;
             }
             scene.draw(bufferWidth, bufferHeight, viewWidth, viewHeight, seconds);
+            // Each frame carries its own time, which the view's texture reports once it shows it.
+            long frame = ++frames;
+            android.opengl.EGLExt.eglPresentationTimeANDROID(display, surface, frame);
             Map<Watcher, Pixels> copied = new HashMap<>();
             // Probes are in quarter-size pixels; only a buffer of that size can serve them.
             boolean quarter = bufferWidth == width && bufferHeight == height;
             for (Map.Entry<Watcher, Rect> probe : quarter ? probes.entrySet() : new HashMap<Watcher, Rect>().entrySet()) {
                 Rect pixels = new Rect(probe.getValue());
                 if (!pixels.intersect(0, 0, width, height)) continue;
-                copied.put(probe.getKey(), new Pixels(read(pixels), viewRect(pixels)));
+                copied.put(probe.getKey(), new Pixels(read(pixels), viewRect(pixels), frame));
             }
             if (!EGL14.eglSwapBuffers(display, surface)) {
                 failed = true;
