@@ -288,24 +288,42 @@ final class PanelStyle implements Application.ActivityLifecycleCallbacks {
                 paint(box, new Glass(INNER_RADIUS_DP * density, INNER_RADIUS_DP * density, density));
             }
             clearFills(box, limit);
-            // Its left edge 12 dp in from the card's, its bottom 12 dp above the trip sheet.
-            View sheet = find(root, "custom_slider_container");
-            float sheetTop = sheet == null ? Float.NaN : glassTop(root, sheet);
-            int[] at = new int[2], origin = new int[2];
-            box.getLocationInWindow(at);
-            root.getLocationInWindow(origin);
-            float x = Math.round(space - (at[0] - origin[0] - box.getTranslationX()));
-            remember(box);
-            if (box.getTranslationX() != x) box.setTranslationX(x);
-            if (!Float.isNaN(sheetTop)) {
-                float y = Math.round(sheetTop - space - (at[1] - origin[1] - box.getTranslationY() + box.getHeight()));
-                if (box.getTranslationY() != y) box.setTranslationY(y);
+            pinAboveSheet(root, box, space);
+        }
+        // Re-center, shown in the speed box's place once the map is moved: its pill (the first
+        // view around its label with a fill) becomes a capsule of Wend's glass there; its icon and
+        // label stay Maps' own.
+        View recenter = seen.described.get("RECENTER_FOLLOW_MODE");
+        while (recenter != null && recenter.getBackground() == null && recenter.getParent() instanceof View && recenter.getParent() != root) {
+            recenter = (View) recenter.getParent();
+        }
+        if (recenter != null && recenter.getBackground() != null && recenter.getHeight() > 0) {
+            if (!(recenter.getBackground() instanceof Glass)) {
+                recenter.setElevation(0);
+                paint(recenter, new Glass(recenter.getHeight() / 2f, recenter.getHeight() / 2f, density));
             }
-            for (View at2 = box; at2.getParent() instanceof ViewGroup && at2 != root; at2 = (View) at2.getParent()) {
-                ViewGroup parent = (ViewGroup) at2.getParent();
-                if (parent.getClipChildren()) parent.setClipChildren(false);
-                if (parent == root) break;
-            }
+            pinAboveSheet(root, recenter, space);
+        }
+    }
+
+    /** Moves {@code box} so its left edge is 12 dp in from the card's and its bottom 12 dp above the trip sheet. */
+    private void pinAboveSheet(View root, View box, int space) {
+        View sheet = find(root, "custom_slider_container");
+        float sheetTop = sheet == null ? Float.NaN : glassTop(root, sheet);
+        int[] at = new int[2], origin = new int[2];
+        box.getLocationInWindow(at);
+        root.getLocationInWindow(origin);
+        float x = Math.round(space - (at[0] - origin[0] - box.getTranslationX()));
+        remember(box);
+        if (box.getTranslationX() != x) box.setTranslationX(x);
+        if (!Float.isNaN(sheetTop)) {
+            float y = Math.round(sheetTop - space - (at[1] - origin[1] - box.getTranslationY() + box.getHeight()));
+            if (box.getTranslationY() != y) box.setTranslationY(y);
+        }
+        for (View at2 = box; at2.getParent() instanceof ViewGroup && at2 != root; at2 = (View) at2.getParent()) {
+            ViewGroup parent = (ViewGroup) at2.getParent();
+            if (parent.getClipChildren()) parent.setClipChildren(false);
+            if (parent == root) break;
         }
     }
 
@@ -364,7 +382,7 @@ final class PanelStyle implements Application.ActivityLifecycleCallbacks {
 
     /** Clears the fills and shadows of {@code group}'s descendants, but for those in {@code kept}. */
     private void clearFills(View group, View kept) {
-        if (!(group instanceof ViewGroup)) return;
+        if (!(group instanceof ViewGroup) || group == kept) return;
         ViewGroup parent = (ViewGroup) group;
         for (int i = 0; i < parent.getChildCount(); i++) {
             View child = parent.getChildAt(i);
@@ -461,10 +479,10 @@ final class PanelStyle implements Application.ActivityLifecycleCallbacks {
         final Map<String, View> described = new java.util.HashMap<>();
     }
 
-    /** Maps' strings for the views found by their descriptions. */
+    /** Maps' strings for the views found by their descriptions (or, without one, their text). */
     private static final String[] DESCRIBED = {"ADD_REPORT_TITLE", "MENU_SHOW_REPORT_INCIDENT",
             "MUTE_BUTTON_UNMUTED_SELECTED_CONTENT_DESCRIPTION", "MUTE_BUTTON_MUTE_SELECTED_CONTENT_DESCRIPTION",
-            "MUTE_BUTTON_MINIMAL_SELECTED_CONTENT_DESCRIPTION"};
+            "MUTE_BUTTON_MINIMAL_SELECTED_CONTENT_DESCRIPTION", "RECENTER_FOLLOW_MODE"};
     private Seen seen = new Seen();
     /** Each of {@link #DESCRIBED}'s texts, by name, read once. */
     private Map<String, String> describedTexts;
@@ -497,6 +515,7 @@ final class PanelStyle implements Application.ActivityLifecycleCallbacks {
                 else if (type.equals("com.google.android.material.divider.MaterialDivider")) found.dividers.add(view);
             }
             CharSequence description = view.getContentDescription();
+            if (description == null && view instanceof android.widget.TextView) description = ((android.widget.TextView) view).getText();
             if (description != null) {
                 String name = describedTexts.get(description.toString());
                 if (name != null && !found.described.containsKey(name)) found.described.put(name, view);

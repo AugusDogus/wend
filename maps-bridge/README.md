@@ -60,6 +60,8 @@ the main one), finding each view by its resource name, which Maps keeps:
   sheet) and the trip or route sheet (28 dp top corners) are drawn in Wend's glass in place of
   Maps' fills and shadows; their contents stay Maps' own. Maps setting a background again (the
   compass does on each turn) is held like a visibility;
+- Re-center, which takes the speed box's place once the map is moved, becomes a capsule of
+  Wend's glass in the same spot, its icon and label Maps' own;
 - in navigation the compass becomes Wend's 48 dp glass button, its right edge 12 dp in, and
   search along the route is hidden like the other map buttons; the route sheet's round buttons
   take the fill Wend's buttons have on glass, as do the trip sheet's close and routes buttons.
