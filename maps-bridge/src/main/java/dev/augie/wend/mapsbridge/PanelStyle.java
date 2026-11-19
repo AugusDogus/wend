@@ -121,6 +121,9 @@ final class PanelStyle implements Application.ActivityLifecycleCallbacks {
         maps.registerActivityLifecycleCallbacks(new PanelStyle());
     }
 
+    /** Whether Maps shows in Wend's card now (on Wend's display), which {@link MapsNight} asks. */
+    static volatile boolean inPanel;
+
     /** Set while this class changes a visibility or background itself, which is not Maps asking. */
     private static boolean applying;
 
@@ -142,7 +145,7 @@ final class PanelStyle implements Application.ActivityLifecycleCallbacks {
         try {
             @SuppressWarnings("deprecation")
             Display display = activity.getWindowManager().getDefaultDisplay();
-            boolean inPanel = display != null && display.getDisplayId() != Display.DEFAULT_DISPLAY;
+            inPanel = display != null && display.getDisplayId() != Display.DEFAULT_DISPLAY;
             if (!inPanel) {
                 restoreAll();
                 MapFrost.stop();
@@ -153,15 +156,18 @@ final class PanelStyle implements Application.ActivityLifecycleCallbacks {
             MapFrost.map(surface instanceof android.view.SurfaceView ? (android.view.SurfaceView) surface : null);
             float density = root.getResources().getDisplayMetrics().density;
             int space = Math.round(SPACE_DP * density);
-            // Planning a route, the footer holds Start and the sheet the routes: both stay.
-            boolean planning = find(root, "trip_details_footer_layout") != null;
+            // Only Maps' home screen, its explore sheet and the Explore / You / Contribute tabs
+            // under it, goes: a place's sheet (with Directions and Start), search results and a
+            // route being planned (Start in the footer) stay.
+            View explore = find(root, "explore_tab_home_title_card");
+            boolean exploring = explore != null && explore.isAttachedToWindow();
             View footer = find(root, "footer_container");
-            if (planning) release(footer);
-            else hold(footer, View.INVISIBLE);
+            if (exploring) hold(footer, View.INVISIBLE);
+            else release(footer);
             // The explore sheet stays shown, as Maps hides its map buttons without it, but slides
             // below the card, out of sight and out of reach.
             View sheet = find(root, "custom_slider_container");
-            if (sheet != null && !GuidanceState.guiding && !planning) {
+            if (sheet != null && !GuidanceState.guiding && exploring) {
                 remember(sheet);
                 if (sheet.getTranslationY() != root.getHeight()) sheet.setTranslationY(root.getHeight());
             } else if (sheet != null && sheet.getTranslationY() == root.getHeight()) {
@@ -588,20 +594,18 @@ final class PanelStyle implements Application.ActivityLifecycleCallbacks {
     /**
      * Maps lays the trip bar's buttons and times out for a sheet that runs on below the screen, so
      * in the card they sit low, 6 px over its bottom. The round buttons move to the middle of the
-     * bar's visible part; the times, by their ink (the first line's capitals to the last line's
-     * baseline), to the middle of what is below the grab handle, which stays.
+     * bar, which ends at the card's bottom; the times, by their ink (the first line's capitals to
+     * the last line's baseline), to the middle of what is below the grab handle, which stays. All
+     * measured in the bar's own layout, not on screen: Maps slides the sheet in without laying it
+     * out again, so a measure taken mid-slide would stay.
      */
     private void centerTripBar(View root, View circle, float density) {
         if (!(circle.getParent() instanceof View) || !(((View) circle.getParent()).getParent() instanceof ViewGroup)) return;
         View holder = (View) circle.getParent();
         ViewGroup bar = (ViewGroup) holder.getParent();
-        int[] at = new int[2], origin = new int[2];
-        root.getLocationInWindow(origin);
-        bar.getLocationInWindow(at);
-        float top = at[1] - origin[1] - bar.getTranslationY(), bottom = Math.min(top + bar.getHeight(), root.getHeight());
-        circle.getLocationInWindow(at);
-        float center = at[1] - origin[1] - holder.getTranslationY() + circle.getHeight() / 2f;
-        float shift = Math.round((top + bottom) / 2 - center);
+        float bottom = bar.getHeight();
+        float center = holder.getTop() + circle.getTop() + circle.getHeight() / 2f;
+        float shift = Math.round(bottom / 2 - center);
         int thin = Math.round(HANDLE_HEIGHT_DP * 2 * density);
         View handle = null, times = null;
         for (int i = 0; i < bar.getChildCount(); i++) {
@@ -617,9 +621,8 @@ final class PanelStyle implements Application.ActivityLifecycleCallbacks {
             child.setTranslationY(shift);
         }
         if (handle == null || times == null) return;
-        handle.getLocationInWindow(at);
-        float below = at[1] - origin[1] - handle.getTranslationY() + handle.getHeight();
-        float[] ink = ink(times, origin);
+        float below = handle.getBottom();
+        float[] ink = ink(bar, times);
         if (ink == null) return;
         float moved = Math.round((below + bottom) / 2 - (ink[0] + ink[1]) / 2);
         if (times.getTranslationY() == moved) return;
@@ -629,12 +632,11 @@ final class PanelStyle implements Application.ActivityLifecycleCallbacks {
 
     /**
      * The top of the first line's capitals and the last line's baseline of the text in
-     * {@code group}, in the window less {@code group}'s translation; null without text.
+     * {@code group}, in {@code bar}'s layout (translations left out); null without text.
      */
-    private static float[] ink(View group, int[] origin) {
+    private static float[] ink(ViewGroup bar, View group) {
         float top = Float.MAX_VALUE, bottom = -Float.MAX_VALUE;
-        android.graphics.Rect cap = new android.graphics.Rect();
-        int[] at = new int[2];
+        android.graphics.Rect cap = new android.graphics.Rect(), at = new android.graphics.Rect();
         java.util.ArrayDeque<View> queue = new java.util.ArrayDeque<>();
         queue.add(group);
         while (!queue.isEmpty()) {
@@ -643,8 +645,9 @@ final class PanelStyle implements Application.ActivityLifecycleCallbacks {
             if (view instanceof android.widget.TextView && ((android.widget.TextView) view).length() > 0) {
                 android.widget.TextView text = (android.widget.TextView) view;
                 text.getPaint().getTextBounds("H", 0, 1, cap);
-                text.getLocationInWindow(at);
-                float y = at[1] - origin[1] - group.getTranslationY();
+                at.set(0, 0, 0, 0);
+                bar.offsetDescendantRectToMyCoords(text, at);
+                float y = at.top;
                 android.text.Layout layout = text.getLayout();
                 float last = layout == null ? text.getBaseline()
                         : text.getExtendedPaddingTop() + layout.getLineBaseline(layout.getLineCount() - 1);
