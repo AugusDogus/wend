@@ -43,6 +43,8 @@ final class EmbeddedMapMotion {
         this.covering = covering;
         if (!ValueAnimator.areAnimatorsEnabled() || !panel.isLaidOut()) { move.run(); covering(); return; }
         phase = Phase.PREPARING;
+        // Maps' glass keeps to the card's edges as Maps lays out fullscreen behind the cover.
+        MapsWindowMotion.prepare(panel.getContext(), panel.getWidth(), panel.getHeight(), screen.x, screen.y);
         int request = generation;
         cover.hold(() -> {
             if (phase != Phase.PREPARING) return;
@@ -71,7 +73,9 @@ final class EmbeddedMapMotion {
                     screen.x, screen.y, () -> {
                         cover.cancel();
                         covering();
-                    }, () -> finish(move));
+                    }, () -> MapsWindowMotion.start(panel.getContext(), panel.getWidth(), panel.getHeight(),
+                            screen.x, screen.y, SurfaceExpansion.DURATION_MS, SurfaceExpansion.CURVE),
+                    () -> finish(move));
         } catch (ReflectiveOperationException | RuntimeException error) {
             Log.w("WendMap", "Embedded map surface animation unavailable; opening directly", error);
             finish(move);

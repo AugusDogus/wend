@@ -134,7 +134,15 @@ final class PanelStyle implements Application.ActivityLifecycleCallbacks {
         if (listener != null) activity.getWindow().getDecorView().getViewTreeObserver().removeOnGlobalLayoutListener(listener);
     }
 
+    /** This pass's views whose edges follow Maps' window as Wend resizes it ({@link WindowMotion}). */
+    private final Map<View, Integer> anchors = new java.util.HashMap<>();
+
+    private void anchor(View view, int edges) {
+        if (view != null) anchors.put(view, edges);
+    }
+
     private void apply(Activity activity, View root) {
+        anchors.clear();
         try {
             View frame = find(root, "map_frame");
             View surface = frame instanceof ViewGroup && ((ViewGroup) frame).getChildCount() > 0 ? ((ViewGroup) frame).getChildAt(0) : null;
@@ -166,6 +174,11 @@ final class PanelStyle implements Application.ActivityLifecycleCallbacks {
             // The map buttons (layers, compass, directions, location) go: the card is the map alone.
             hide(root, "map_controls_container");
             hide(root, "on_map_secondary_action_button_container");
+            anchor(find(root, "custom_slider_container"), WindowMotion.BOTTOM);
+            if (footer != null && footer.isShown()) anchor(footer, WindowMotion.BOTTOM);
+            if (menu != null) anchor(menu, WindowMotion.BOTTOM | WindowMotion.RIGHT);
+            WindowMotion.anchor(root, anchors, topInset(root));
+            anchors.clear();
         } catch (RuntimeException error) {
             if (!logged) {
                 logged = true;
@@ -213,6 +226,7 @@ final class PanelStyle implements Application.ActivityLifecycleCallbacks {
         float left = at[0] - origin[0] - card.getTranslationX(), top = at[1] - origin[1] - card.getTranslationY();
         card.setTranslationX(space - left);
         card.setTranslationY(space + topInset(root) - top);
+        anchor(card, WindowMotion.TOP);
         if (card.getParent() instanceof ViewGroup) ((ViewGroup) card.getParent()).setClipChildren(false);
     }
 
@@ -257,6 +271,7 @@ final class PanelStyle implements Application.ActivityLifecycleCallbacks {
                 turnCard.setLayoutParams(margins);
             }
             glassWide(turnCard, density, INNER_RADIUS_DP * density, INNER_RADIUS_DP * density);
+            anchor(turnCard, WindowMotion.TOP);
         }
         // The trip sheet's background is drawn by the slider around it.
         if (slider != null && slider.getTranslationY() == 0) glassWide(slider, density, CARD_RADIUS_DP * density, 0);
@@ -314,6 +329,7 @@ final class PanelStyle implements Application.ActivityLifecycleCallbacks {
         root.getLocationInWindow(origin);
         float x = Math.round(space - (at[0] - origin[0] - box.getTranslationX()));
         pinnedRight = space + box.getWidth();
+        anchor(box, WindowMotion.BOTTOM);
         remember(box);
         if (box.getTranslationX() != x) box.setTranslationX(x);
         if (!Float.isNaN(sheetTop)) {
@@ -950,6 +966,7 @@ final class PanelStyle implements Application.ActivityLifecycleCallbacks {
         float shift = root.getWidth() - space - right;
         remember(moved);
         if (moved.getTranslationX() != shift) moved.setTranslationX(shift);
+        anchor(moved, WindowMotion.TOP | WindowMotion.RIGHT);
         float down = styled.get(moved).translationY;
         if (!Float.isNaN(under)) {
             float top = at[1] - origin[1] - moved.getTranslationY() + (surface.getHeight() - diameter) / 2f;

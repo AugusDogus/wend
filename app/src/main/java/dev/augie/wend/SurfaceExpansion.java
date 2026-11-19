@@ -29,13 +29,21 @@ final class SurfaceExpansion {
     boolean active() { return running != null; }
     boolean handingOff() { return running != null && running.phase == Phase.HANDOFF; }
 
-    void open(View card, ActivityViewSurface surface, RectF source,
-            int width, int height, Runnable open) {
-        open(card, surface, source, width, height, () -> { }, open);
-    }
+    /** How long the window takes to grow, unscaled, and its curve (window_ease_out). */
+    static final long DURATION_MS = 260;
+    static final float[] CURVE = {0.23f, 1, 0.32f, 1};
 
     void open(View card, ActivityViewSurface surface, RectF source,
-            int width, int height, Runnable reveal, Runnable open) {
+            int width, int height, Runnable open) {
+        open(card, surface, source, width, height, () -> { }, () -> 0, open);
+    }
+
+    /**
+     * @param reveal runs as the surface is first shown, at the card's size
+     * @param starting runs then too, and says how long the growth waits before it starts (unscaled)
+     */
+    void open(View card, ActivityViewSurface surface, RectF source,
+            int width, int height, Runnable reveal, java.util.function.LongSupplier starting, Runnable open) {
         if (running != null) return;
         if (!ValueAnimator.areAnimatorsEnabled() || !card.isLaidOut() || windows == null) {
             open.run();
@@ -44,7 +52,7 @@ final class SurfaceExpansion {
         int[] location = new int[2];
         card.getLocationOnScreen(location);
         Running next = new Running(surface, new PanelWindowMotion(location[0], location[1],
-                card.getWidth(), card.getHeight(), source, width, height), reveal, open);
+                card.getWidth(), card.getHeight(), source, width, height), reveal, starting, open);
         running = next;
         try {
             WindowManager.LayoutParams params = new WindowManager.LayoutParams(width, height,
@@ -74,18 +82,21 @@ final class SurfaceExpansion {
         final PanelWindowMotion motion;
         final Runnable open;
         final Runnable reveal;
+        final java.util.function.LongSupplier starting;
         final ValueAnimator animator = ValueAnimator.ofFloat(0, 1);
         final Rect crop = new Rect();
         final Runnable deadline = () -> fail(new IllegalStateException("Panel expansion surface was not ready within 700 ms"));
         Phase phase = Phase.PREPARING;
 
-        Running(ActivityViewSurface surface, PanelWindowMotion motion, Runnable reveal, Runnable open) {
+        Running(ActivityViewSurface surface, PanelWindowMotion motion, Runnable reveal,
+                java.util.function.LongSupplier starting, Runnable open) {
             this.surface = surface;
             this.motion = motion;
             this.open = open;
             this.reveal = reveal;
+            this.starting = starting;
             view.setBackgroundColor(Color.TRANSPARENT);
-            animator.setDuration(260);
+            animator.setDuration(DURATION_MS);
             animator.setInterpolator(AnimationUtils.loadInterpolator(host, R.interpolator.window_ease_out));
             animator.addUpdateListener(value -> frame(value.getAnimatedFraction()));
             animator.addListener(new AnimatorListenerAdapter() {
@@ -101,6 +112,7 @@ final class SurfaceExpansion {
                 surface.attach(view, motion.scale(0), motion.x(0), motion.y(0), crop);
                 phase = Phase.ANIMATING;
                 reveal.run();
+                animator.setStartDelay(starting.getAsLong());
                 animator.start();
             } catch (ReflectiveOperationException | RuntimeException error) { fail(error); }
         }

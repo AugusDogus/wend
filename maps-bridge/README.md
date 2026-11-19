@@ -74,6 +74,11 @@ the main one), finding each view by its resource name, which Maps keeps:
   sheet (after a report, or timed out) closes the panel. While Maps takes the trip sheet away
   under its report sheet, a picture of the trip sheet stays in its place.
 
+While Wend grows Maps out of its card or shrinks it back (cropping Maps' surface from its top left),
+Wend tells Maps the motion by broadcast, and `WindowMotion` keeps Maps' glass on the window's moving
+edges: the trip sheet, speed box and menu ride its bottom, the menu and compass its right, and the turn
+card eases up or down by the status bar's height, so nothing is cut off and then snaps back.
+
 Fullscreen looks the same, so nothing changes look as Maps grows out of the card or back into it:
 the turn card and search bar sit 12 dp under the status bar, and Maps' left column (the trip
 sheet, and the turn card as wide as it) moves 12 dp in, like the speed box.

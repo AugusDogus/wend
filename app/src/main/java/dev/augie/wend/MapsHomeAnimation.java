@@ -22,6 +22,8 @@ import java.lang.reflect.Method;
 /** Shrinks Maps' fullscreen surface before committing its panel layout. Android 10 only. */
 final class MapsHomeAnimation extends IRemoteAnimationRunner.Stub {
     private enum Phase { ANIMATING, HANDOFF, COMPLETE }
+    private static final long DURATION_MS = 240;
+    private static final float[] CURVE = {0.22f, 1, 0.36f, 1};
     private final Activity host;
     private final Handler handler = new Handler(Looper.getMainLooper());
     private final MapTransition bridge;
@@ -138,8 +140,11 @@ final class MapsHomeAnimation extends IRemoteAnimationRunner.Stub {
 
         void start() {
             Log.i("WendReturn", "Returning live task " + target.taskId + " " + start + " -> " + request.bounds);
-            animator.setDuration(240);
-            animator.setInterpolator(new PathInterpolator(0.22f, 1, 0.36f, 1));
+            animator.setDuration(DURATION_MS);
+            animator.setInterpolator(new PathInterpolator(CURVE[0], CURVE[1], CURVE[2], CURVE[3]));
+            // Maps' glass rides the shrinking window's edges, told before the window moves.
+            animator.setStartDelay(MapsWindowMotion.start(host, start.width(), start.height(),
+                    request.bounds.width(), request.bounds.height(), DURATION_MS, CURVE));
             animator.addUpdateListener(value -> {
                 MapWindowMotion.interpolate(start, request.bounds, (float) value.getAnimatedValue(), current);
                 try (SurfaceControl.Transaction transaction = new SurfaceControl.Transaction()) {

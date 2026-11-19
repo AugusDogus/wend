@@ -87,6 +87,8 @@ final class TripReporter {
         }, new IntentFilter(ASK), ASKERS, reporter.worker);
         reporter.observer.startWatching();
         reporter.shields = ShieldReporter.install(reporter);
+        try { WindowMotion.install(maps); }
+        catch (RuntimeException error) { Log.w(MapsBridge.TAG, "Maps' glass will not follow its window as Wend resizes it", error); }
         try { PanelStyle.install(maps); }
         catch (RuntimeException | LinkageError error) {
             Log.w(MapsBridge.TAG, "Maps' panel was not fitted to Wend's card; Maps keeps its own layout", error);

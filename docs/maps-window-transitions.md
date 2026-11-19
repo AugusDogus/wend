@@ -84,8 +84,10 @@ though its alpha is one. Without that step the shrinking map exposes black.
 At the final geometry, a stationary screenshot briefly covers the new panel
 layout. The task is bounded **before** acknowledging the closing animation, which
 avoids hiding/recreating Maps' SurfaceView and leaving an old tile surface outside
-the panel. The cover disappears when the new buffers settle, without an alpha
-animation. Maps' own controls still reflow at that final handoff. This is a live
+the panel. The cover crossfades (160 ms) to Maps' new layout once its buffers
+settle, so the controls that change place dissolve rather than jump. With the Wend
+module in Maps, Wend tells Maps the window's motion first (`MapsWindowMotion`), and
+Maps' glass rides the shrinking window's edges (`WindowMotion` in maps-bridge). This is a live
 window animation, not continuous application relayout.
 
 Repeated Home requests are coalesced. Leaving the launcher cancels pending task
