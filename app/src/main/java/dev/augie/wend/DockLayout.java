@@ -12,6 +12,8 @@ final class DockLayout {
     static final int BAR_DP = BUTTON_DP + 2 * Ui.SPACE_DP;
     /** Each end: wide enough for the clock and date, so the pins between them are centered. */
     static final int SIDE_DP = 112;
+    /** The clock's block (time centered over date), and its date's baseline below the time's. */
+    static final int CLOCK_DP = 80, DATE_BASELINE_DP = 18;
 
     private DockLayout() { }
 

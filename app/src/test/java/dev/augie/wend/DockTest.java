@@ -76,8 +76,7 @@ public class DockTest {
         assertTrue("Pins clear the clock's end", first.left >= space + side);
         assertTrue("Pins clear Settings' end", last.right <= width - space - side);
         assertEquals("Centered", first.left - space - side, width - space - side - last.right, 1);
-        assertEquals("Settings' glyph ends the bar's padding from its right", width - space,
-                settings.right - buttons.get(capacity).getPaddingRight());
+        assertEquals("Settings' target ends on the bar's padding line", width - space, settings.right);
         assertEquals("Icons sit the bar's padding from its top", space, first.top);
     }
 

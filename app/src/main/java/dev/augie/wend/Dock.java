@@ -3,9 +3,6 @@ package dev.augie.wend;
 import android.animation.ValueAnimator;
 import android.annotation.SuppressLint;
 import android.content.Context;
-import android.graphics.Canvas;
-import android.graphics.Paint;
-import android.graphics.RectF;
 import android.view.Gravity;
 import android.view.MotionEvent;
 import android.view.View;
@@ -23,8 +20,9 @@ import java.util.Map;
 /**
  * The launcher's bar along the bottom of the screen, a glass card like the panels above it, its
  * contents {@link Ui#SPACE_DP} in from its edges: the clock and date at its left end, Settings at
- * its right, and the pinned apps centered between them. A grab handle at its top center shows that
- * the app drawer is under it: a swipe up anywhere on the bar draws the drawer up under the finger.
+ * its right, and the pinned apps centered between them. A swipe up anywhere on the bar draws the
+ * app drawer up under the finger; the drawer carries the grab handle, and the bar has none, as its
+ * padding leaves no room for one clear of the icons.
  * Pins draw the catalog's cached icons, cut to the bar's inner corners, and follow installs,
  * removals and pin changes live. A pin whose app is not installed is skipped here but stays
  * stored. If the app list cannot load, the pins come from PackageManager instead (see
@@ -50,8 +48,6 @@ final class Dock extends FrameLayout implements AppCatalog.Listener {
     private final LinearLayout slots;
     private final Map<String, ImageButton> buttons = new HashMap<>();
     private final int slop;
-    private final Paint handle = new Paint(Paint.ANTI_ALIAS_FLAG);
-    private final RectF handleShape = new RectF();
     private DockPins pins;
     /** The pins are reserved as empty slots until the catalog first loads. */
     private boolean waitingForApps = true;
@@ -67,35 +63,40 @@ final class Dock extends FrameLayout implements AppCatalog.Listener {
         this.pins = pins;
         slop = ViewConfiguration.get(context).getScaledTouchSlop();
         setBackground(Ui.glass(context));
-        setWillNotDraw(false);
-        handle.setColor(0x66FFFFFF);
         int space = Ui.dp(context, Ui.SPACE_DP), side = Ui.dp(context, DockLayout.SIDE_DP);
         LinearLayout row = new LinearLayout(context);
         row.setOrientation(LinearLayout.HORIZONTAL);
         row.setGravity(Gravity.CENTER_VERTICAL);
-        // The clock and date, left-aligned and as wide as the Settings end, so the pins stay centered.
+        // The time centered over the date, one block at the start of an end as wide as the Settings
+        // end, so the pins stay centered. Tabular figures keep its center still as the minutes change;
+        // the lines are spaced by baseline, not by their fonts' padding.
+        FrameLayout start = new FrameLayout(context);
         LinearLayout time = new LinearLayout(context);
         time.setOrientation(LinearLayout.VERTICAL);
-        time.setGravity(Gravity.CENTER_VERTICAL | Gravity.START);
+        time.setGravity(Gravity.CENTER_HORIZONTAL);
         TextClock clock = new TextClock(context);
         clock.setFormat12Hour("h:mm");
         clock.setFormat24Hour("HH:mm");
         clock.setTextColor(Ui.TEXT);
-        clock.setTextSize(22);
+        clock.setTextSize(24);
         clock.setTypeface(Ui.medium());
+        clock.setFontFeatureSettings("tnum");
+        clock.setLetterSpacing(-.01f);
         clock.setIncludeFontPadding(false);
+        clock.setLastBaselineToBottomHeight(0);
         time.addView(clock, new LinearLayout.LayoutParams(-2, -2));
         TextClock date = new TextClock(context);
         date.setFormat12Hour("EEE, MMM d");
         date.setFormat24Hour("EEE d MMM");
         date.setTextColor(Ui.MUTED);
         date.setTextSize(13);
+        date.setFontFeatureSettings("tnum");
         date.setIncludeFontPadding(false);
-        LinearLayout.LayoutParams dateLayout = new LinearLayout.LayoutParams(-2, -2);
-        dateLayout.topMargin = Ui.dp(context, 4);
-        time.addView(date, dateLayout);
+        date.setFirstBaselineToTopHeight(Ui.dp(context, DockLayout.DATE_BASELINE_DP));
+        time.addView(date, new LinearLayout.LayoutParams(-2, -2));
         if (BuildConfig.WINDOWED_MAPS) time.setVisibility(View.INVISIBLE);
-        row.addView(time, new LinearLayout.LayoutParams(side, -1));
+        start.addView(time, new LayoutParams(Ui.dp(context, DockLayout.CLOCK_DP), -2, Gravity.START | Gravity.CENTER_VERTICAL));
+        row.addView(start, new LinearLayout.LayoutParams(side, -1));
         row.addView(new View(context), new LinearLayout.LayoutParams(0, 1, 1));
         slots = new LinearLayout(context);
         slots.setOrientation(LinearLayout.HORIZONTAL);
@@ -104,14 +105,12 @@ final class Dock extends FrameLayout implements AppCatalog.Listener {
         row.addView(new View(context), new LinearLayout.LayoutParams(0, 1, 1));
         FrameLayout end = new FrameLayout(context);
         int target = Ui.dp(context, DockLayout.BUTTON_DP);
+        // A lone glyph in the bar's end: its 48 dp target on the padding line, so the glyph sits as far
+        // from the end as from the top and bottom, and the press ripple's 16 dp corner is concentric
+        // with the bar's 28 dp one.
         ImageButton settings = Ui.iconButton(context, Ui.Icon.SETTINGS, "Settings", actions::showSettings);
         settings.setBackground(Ui.ripple(context, Ui.INNER_RADIUS_DP));
-        // Its glyph, not its 48 dp target, lines up with the bar's padding, as the clock's text does.
-        LayoutParams settingsLayout = new LayoutParams(target, target, Gravity.END | Gravity.CENTER_VERTICAL);
-        settingsLayout.rightMargin = -settings.getPaddingRight();
-        end.addView(settings, settingsLayout);
-        end.setClipChildren(false);
-        row.setClipChildren(false);
+        end.addView(settings, new LayoutParams(target, target, Gravity.END | Gravity.CENTER_VERTICAL));
         row.addView(end, new LinearLayout.LayoutParams(side, -1));
         LayoutParams rowLayout = new LayoutParams(-1, -1);
         rowLayout.setMargins(space, space, space, space);
@@ -131,15 +130,6 @@ final class Dock extends FrameLayout implements AppCatalog.Listener {
         });
         catalog.addListener(this);
         render();
-    }
-
-    /** The drawer's grab handle, as the sheet draws its own: a short pill in the bar's top padding. */
-    @Override protected void dispatchDraw(Canvas canvas) {
-        super.dispatchDraw(canvas);
-        float width = Ui.dp(getContext(), 36), height = Ui.dp(getContext(), 4);
-        float top = (Ui.dp(getContext(), Ui.SPACE_DP) - height) / 2;
-        handleShape.set((getWidth() - width) / 2, top, (getWidth() + width) / 2, top + height);
-        canvas.drawRoundRect(handleShape, height / 2, height / 2, handle);
     }
 
     /** A swipe up anywhere on the bar, even one that starts on a pin, draws the drawer up. */
@@ -239,7 +229,9 @@ final class Dock extends FrameLayout implements AppCatalog.Listener {
     private void bind(ImageButton button, LauncherApp app) {
         button.setTag(app);
         // Every icon in the bar's inner corner shape, whatever shape its app draws.
-        button.setImageDrawable(new SquircleDrawable(0, Ui.dp(getContext(), Ui.INNER_RADIUS_DP)).picture(app.icon));
+        // A faint edge keeps dark icons (Spotify's, Plex's) from melting into the dark glass.
+        button.setImageDrawable(new SquircleDrawable(0, Ui.dp(getContext(), Ui.INNER_RADIUS_DP)).picture(app.icon)
+                .edge(0x1AFFFFFF, Math.max(1, Ui.dp(getContext(), 1) / 2f)));
         button.setContentDescription(app.label);
     }
 

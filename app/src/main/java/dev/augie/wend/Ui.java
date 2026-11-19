@@ -267,13 +267,27 @@ final class Ui {
                         for (int y = 4; y <= 16; y += 6)
                             canvas.drawRoundRect(x, y, x + 3, y + 3, 1, 1, paint);
                     break;
-                case SETTINGS:
+                case SETTINGS: {
+                    // An eight-tooth gear, outlined, with its hub: radial, so its box centre is its visual centre.
                     paint.setStyle(Paint.Style.STROKE);
-                    canvas.drawLine(3, 7, 21, 7, paint);
-                    canvas.drawLine(3, 17, 21, 17, paint);
-                    paint.setStyle(Paint.Style.FILL);
-                    canvas.drawCircle(8, 7, 3, paint);
-                    canvas.drawCircle(16, 17, 3, paint); break;
+                    paint.setStrokeJoin(Paint.Join.ROUND);
+                    Path gear = new Path();
+                    for (int tooth = 0; tooth < 8; tooth++) {
+                        double at = Math.toRadians(45 * tooth);
+                        double[] angles = {-22.5, -12, -12, 12, 12, 22.5};
+                        double[] radii = {8, 8, 10, 10, 8, 8};
+                        for (int k = 0; k < 6; k++) {
+                            double a = at + Math.toRadians(angles[k]);
+                            float x = (float) (12 + radii[k] * Math.sin(a)), y = (float) (12 - radii[k] * Math.cos(a));
+                            if (tooth == 0 && k == 0) gear.moveTo(x, y);
+                            else gear.lineTo(x, y);
+                        }
+                    }
+                    gear.close();
+                    canvas.drawPath(gear, paint);
+                    canvas.drawCircle(12, 12, 3, paint);
+                    break;
+                }
             }
             canvas.restore();
         }

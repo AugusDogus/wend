@@ -159,11 +159,12 @@ final class LayoutPreview extends View {
         glass(canvas, CONTENT_X, BAR_TOP, CONTENT_X + CONTENT_W, BAR_TOP + DockLayout.BAR_DP);
         float middle = BAR_TOP + DockLayout.BAR_DP / 2f;
         float left = CONTENT_X + Ui.SPACE_DP, right = CONTENT_X + CONTENT_W - Ui.SPACE_DP;
-        // The clock and date at the left end, as in Dock.
+        // The time centered over the date at the left end, as in Dock.
+        float clock = left + DockLayout.CLOCK_DP / 2f;
         fill.setColor(0xCCF1F6FB);
-        bar(canvas, left, middle - 13, 48, 14);
+        bar(canvas, clock - 26, middle - 14, 52, 15);
         fill.setColor(0x80A8B9CC);
-        bar(canvas, left, middle + 5, 64, 8);
+        bar(canvas, clock - 32, middle + 6, 64, 8);
         // Pins centered between the ends, each cut to the bar's inner corners.
         int count = dockIcons.size();
         float width = count * DockLayout.BUTTON_DP + Math.max(0, count - 1) * DockLayout.GAP_DP;
@@ -176,15 +177,12 @@ final class LayoutPreview extends View {
             canvas.restore();
             x += DockLayout.SLOT_DP;
         }
-        // Settings at the right end, and the drawer's grab handle at the top center.
+        // Settings, a gear, centered in its 48 dp target at the right end.
         float settings = right - DockLayout.BUTTON_DP / 2f;
         stroke.setColor(0xCCF1F6FB);
-        stroke.setStrokeWidth(2.5f);
-        canvas.drawLine(settings - 10, middle - 5, settings + 10, middle - 5, stroke);
-        canvas.drawLine(settings - 10, middle + 5, settings + 10, middle + 5, stroke);
-        fill.setColor(0x66FFFFFF);
-        float center = CONTENT_X + CONTENT_W / 2;
-        bar(canvas, center - 18, BAR_TOP + (Ui.SPACE_DP - 4) / 2f, 36, 4);
+        stroke.setStrokeWidth(2);
+        canvas.drawCircle(settings, middle, 9, stroke);
+        canvas.drawCircle(settings, middle, 3, stroke);
     }
 
     /** The media card, its art, text and controls centered, revealed within whatever width it has. */
