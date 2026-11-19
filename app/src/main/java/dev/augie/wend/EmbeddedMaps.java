@@ -50,6 +50,8 @@ final class EmbeddedMaps extends MapPanel {
     /** Android files a crash as the app dies, up to this long before or after its task is reported closing. */
     private static final int CRASHED_BEFORE_MS = 5_000, CRASH_FILED_MS = 1_000;
     private final MapsGuidance.CardEdgeListener mapsCard = this::mapsCardMeasured;
+    /** The moving background behind Wend, which the panel's corners show, or null. */
+    private MovingBackground background;
     /** The row just below Maps' own card in its display while a window floats under Wend's card, else 0. */
     private int mapsCardBottom;
     /**
@@ -889,7 +891,7 @@ final class EmbeddedMaps extends MapPanel {
         }
     }
 
-    void setInnerCorners(boolean mapsOnRight) {
+    @Override void setInnerCorners(boolean mapsOnRight) {
         float radius = Ui.dp(getContext(), 20);
         GradientDrawable background = Ui.surface(getContext(), Ui.PANEL, 0);
         background.setCornerRadii(mapsOnRight
@@ -902,8 +904,10 @@ final class EmbeddedMaps extends MapPanel {
         bottomCorner = addCorner(mapsOnRight ? MapCornerMask.Corner.BOTTOM_LEFT : MapCornerMask.Corner.BOTTOM_RIGHT);
     }
 
+    @Override void showOver(MovingBackground behind) { background = behind; }
+
     private View addCorner(MapCornerMask.Corner corner) {
-        View mask = new MapCornerMask(getContext(), corner);
+        View mask = new MapCornerMask(getContext(), corner, null, background);
         int size = Ui.dp(getContext(), 20);
         addView(mask, new LayoutParams(size, size, corner.gravity));
         return mask;

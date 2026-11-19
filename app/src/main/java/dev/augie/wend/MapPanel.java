@@ -38,6 +38,8 @@ abstract class MapPanel extends FrameLayout {
     /** @param covering never starts if the request fails first or is canceled */
     abstract void openFullscreen(Covering covering);
     abstract void setInnerCorners(boolean mapsOnRight);
+    /** The moving background behind Wend, for corners that must look like it; none by default. */
+    void showOver(MovingBackground background) { }
     abstract void release();
 
     /** Home: any floating Maps returns to its panel first, then {@code then} runs. */

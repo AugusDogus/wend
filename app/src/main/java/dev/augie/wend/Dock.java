@@ -45,7 +45,8 @@ final class Dock extends LinearLayout implements AppCatalog.Listener {
         setOrientation(VERTICAL);
         setGravity(Gravity.CENTER_HORIZONTAL);
         setPadding(Ui.dp(context, 6), 0, Ui.dp(context, 6), Ui.dp(context, DockLayout.BOTTOM_PADDING_DP));
-        setBackgroundColor(0xFF15242E);
+        // Dark glass over the moving background, so the clock and icons keep their contrast.
+        setBackgroundColor(0x59000000);
         TextClock clock = new TextClock(context);
         if (BuildConfig.WINDOWED_MAPS) clock.setVisibility(View.GONE);
         clock.setFormat12Hour("h:mm");

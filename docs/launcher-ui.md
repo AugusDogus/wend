@@ -13,6 +13,19 @@ None of this has run on the PX6. Validation happened per lane on Android 10
 emulators (1280 x 720, 240 dpi); [Validation scope](#validation-scope) says what was
 checked before the merge, on the merged build, and for the review fixes.
 
+## Moving background
+
+Behind the home screen, NEAT's default animated gradient (FireCMS's NEAT, MIT + Commons Clause;
+the `NEAT_PRESET` its editor loads) ripples as a lit 3D surface with six color patches.
+`NeatScene` ports its renderer to OpenGL ES 2.0 (the flat-shaded plane path; every effect the
+preset leaves off is left out, and so is the watermark); `MovingBackground` draws it on its own
+thread into a `TextureView` a quarter of the screen's size, laid out as NEAT lays out a canvas the
+size of the screen, at most 30 frames a second and only while Wend is started. Without OpenGL the
+still gradient shows. Maps' panel corners sit over Maps' own surface, so they copy the
+background's pixels there with each frame (`MovingBackground.probe`, `MapCornerMask`). On the
+emulator the renderer thread used about 38% of one core and 7.6% of frames were janky; it has not
+run on the PX6 yet.
+
 ## App catalog
 
 Before: every opening created a new dialog, waited for a screenshot and a fresh

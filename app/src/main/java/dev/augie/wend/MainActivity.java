@@ -8,6 +8,7 @@ import android.os.Looper;
 import android.util.DisplayMetrics;
 import android.view.View;
 import android.view.WindowManager;
+import android.widget.FrameLayout;
 import android.widget.LinearLayout;
 
 public final class MainActivity extends Activity {
@@ -18,6 +19,7 @@ public final class MainActivity extends Activity {
     private Dock dock;
     private int dockCapacity;
     private FrostedBackdrop backdrop;
+    private MovingBackground background;
     private AppDrawer drawer;
     private SettingsSheet settingsSheet;
     private boolean resumed;
@@ -48,7 +50,11 @@ public final class MainActivity extends Activity {
         hideSystemBars();
         LinearLayout root = new LinearLayout(this);
         root.setOrientation(LinearLayout.HORIZONTAL);
-        root.setBackground(Ui.wallpaper());
+        // The moving background is behind everything; the still gradient shows until its first frame.
+        FrameLayout screen = new FrameLayout(this);
+        screen.setBackground(Ui.wallpaper());
+        background = new MovingBackground(this);
+        screen.addView(background, new FrameLayout.LayoutParams(-1, -1));
         int inset = BuildConfig.WINDOWED_MAPS ? getResources().getDimensionPixelSize(
                 getResources().getIdentifier("status_bar_height", "dimen", "android")) : 0;
         root.setPadding(0, inset, 0, 0);
@@ -68,6 +74,7 @@ public final class MainActivity extends Activity {
         body.leftMargin = 0;
         root.addView(content, body);
         maps = BuildConfig.WINDOWED_MAPS ? new WindowedMaps(this) : new EmbeddedMaps(this, settings::resumeGuidance);
+        maps.showOver(background);
         media = new MediaPanel(this, settings::musicApp, this::openMusic, this::openVideo,
                 () -> maps.returnFromFloating());
         // The dock and the map side are places in the car, not reading order, so the row of
@@ -75,7 +82,8 @@ public final class MainActivity extends Activity {
         root.setLayoutDirection(View.LAYOUT_DIRECTION_LTR);
         for (View panel : new View[]{dock, maps, media}) panel.setLayoutDirection(View.LAYOUT_DIRECTION_LOCALE);
         arrangePanels();
-        setContentView(root);
+        screen.addView(root, new FrameLayout.LayoutParams(-1, -1));
+        setContentView(screen);
         // Build the sheets and their tiles when the launcher is idle, not on the first tap.
         Looper.myQueue().addIdleHandler(() -> {
             if (drawer == null && !isDestroyed()) drawer = new AppDrawer(this, AppCatalog.get(this), settings, backdrop);
@@ -205,7 +213,13 @@ public final class MainActivity extends Activity {
         return new SettingsSheet(this, backdrop, AppCatalog.get(this), settings, dockCapacity, host);
     }
 
-    @Override protected void onStart() { super.onStart(); overridePendingTransition(0, 0); maps.resume(); media.start(); }
+    @Override protected void onStart() {
+        super.onStart();
+        overridePendingTransition(0, 0);
+        maps.resume();
+        media.start();
+        background.active(true);
+    }
     @Override protected void onResume() { super.onResume(); resumed = true; }
     @Override protected void onPause() { resumed = false; super.onPause(); }
     @Override protected void onStop() {
@@ -213,6 +227,7 @@ public final class MainActivity extends Activity {
         if (settingsSheet != null) settingsSheet.dismiss();
         maps.suspend();
         media.stop();
+        background.active(false);
         super.onStop();
     }
     @Override protected void onDestroy() {
