@@ -270,9 +270,25 @@ final class MovingBackground extends TextureView implements TextureView.SurfaceT
 
         private void draw() {
             if (failed || !ready || surface == EGL14.EGL_NO_SURFACE) return;
-            scene.draw(width, height, viewWidth, viewHeight, seconds);
+            // The view may hand back its buffer at full size (as after Wend shows again): ask for a
+            // quarter again, and draw this frame at whatever size the buffer has.
+            int[] size = new int[1];
+            EGL14.eglQuerySurface(display, surface, EGL14.EGL_WIDTH, size, 0);
+            int bufferWidth = size[0];
+            EGL14.eglQuerySurface(display, surface, EGL14.EGL_HEIGHT, size, 0);
+            int bufferHeight = size[0];
+            if (bufferWidth > 0 && bufferHeight > 0 && (bufferWidth != width || bufferHeight != height)) {
+                texture.setDefaultBufferSize(width, height);
+            }
+            if (bufferWidth <= 0 || bufferHeight <= 0) {
+                bufferWidth = width;
+                bufferHeight = height;
+            }
+            scene.draw(bufferWidth, bufferHeight, viewWidth, viewHeight, seconds);
             Map<Watcher, Pixels> copied = new HashMap<>();
-            for (Map.Entry<Watcher, Rect> probe : probes.entrySet()) {
+            // Probes are in quarter-size pixels; only a buffer of that size can serve them.
+            boolean quarter = bufferWidth == width && bufferHeight == height;
+            for (Map.Entry<Watcher, Rect> probe : quarter ? probes.entrySet() : new HashMap<Watcher, Rect>().entrySet()) {
                 Rect pixels = new Rect(probe.getValue());
                 if (!pixels.intersect(0, 0, width, height)) continue;
                 copied.put(probe.getKey(), new Pixels(read(pixels), viewRect(pixels)));
