@@ -77,6 +77,14 @@ final class Ui {
         return bitmap;
     }
 
+    /**
+     * An app's icon in continuous corners {@code radius} pixels round, with a faint edge so dark
+     * icons (Spotify's, Plex's) keep their shape on the dark glass.
+     */
+    static SquircleDrawable appIcon(Context context, android.graphics.Bitmap icon, float radius) {
+        return new SquircleDrawable(0, radius).picture(icon).edge(0x1AFFFFFF, Math.max(1, dp(context, 1) / 2f));
+    }
+
     /** A shape inside a card, with the card's corners brought in by its padding. */
     static SquircleDrawable inner(Context context, int color) {
         return new SquircleDrawable(color, dp(context, INNER_RADIUS_DP));

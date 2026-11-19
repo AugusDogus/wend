@@ -5,7 +5,6 @@ import android.animation.ValueAnimator;
 import android.app.Activity;
 import android.content.Intent;
 import android.graphics.Bitmap;
-import android.graphics.drawable.BitmapDrawable;
 import android.graphics.drawable.GradientDrawable;
 import android.os.Handler;
 import android.os.Looper;
@@ -420,7 +419,7 @@ final class SettingsSheet implements AppCatalog.Listener {
         musicStatus.setText(missing);
         musicStatus.setVisibility(app == null ? View.VISIBLE : View.GONE);
         if (app == null) musicIcon.setImageDrawable(musicPlaceholder());
-        else musicIcon.setImageDrawable(new BitmapDrawable(activity.getResources(), app.icon));
+        else musicIcon.setImageDrawable(Ui.appIcon(activity, app.icon, Ui.dp(activity, 40) * Ui.ICON_CORNER));
         musicRow.setContentDescription(activity.getString(R.string.settings_music) + ", " + label);
     }
 

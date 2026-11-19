@@ -234,7 +234,7 @@ final class AppBrowser implements AppCatalog.Listener {
         tile.setContentDescription(description);
         int size = Ui.dp(activity, AppCatalog.ICON_DP);
         // Every app's icon in the same continuous corners, at an icon's proportions (22% of its size).
-        SquircleDrawable icon = new SquircleDrawable(0, size * Ui.ICON_CORNER).picture(app.icon);
+        SquircleDrawable icon = Ui.appIcon(activity, app.icon, size * Ui.ICON_CORNER);
         icon.setBounds(0, 0, size, size);
         tile.setCompoundDrawables(null, icon, null, null);
         tile.setOnClickListener(v -> chooser.onChosen(app));

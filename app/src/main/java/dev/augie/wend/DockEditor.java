@@ -5,7 +5,6 @@ import android.animation.AnimatorListenerAdapter;
 import android.animation.TimeInterpolator;
 import android.animation.ValueAnimator;
 import android.content.Context;
-import android.graphics.drawable.BitmapDrawable;
 import android.graphics.drawable.Drawable;
 import android.graphics.drawable.GradientDrawable;
 import android.graphics.drawable.LayerDrawable;
@@ -232,6 +231,16 @@ final class DockEditor implements AppCatalog.Listener {
         count.setText(context.getString(R.string.settings_dock_count, pins.size(), pins.capacity()));
     }
 
+    private Drawable topHairline() {
+        GradientDrawable line = new GradientDrawable();
+        line.setColor(Ui.DIVIDER);
+        LayerDrawable layer = new LayerDrawable(new Drawable[]{line});
+        layer.setLayerGravity(0, Gravity.TOP | Gravity.FILL_HORIZONTAL);
+        layer.setLayerHeight(0, 1);
+        layer.setLayerInsetRelative(0, Ui.dp(context, Ui.SPACE_DP), 0, Ui.dp(context, Ui.SPACE_DP), 0);
+        return layer;
+    }
+
     private void fadeOut(View row) {
         // The overlay keeps drawing the row where it was while the rows below slide up.
         card.getOverlay().add(row);
@@ -317,7 +326,10 @@ final class DockEditor implements AppCatalog.Listener {
             status.setText(missing);
             status.setVisibility(app == null ? View.VISIBLE : View.GONE);
             if (app == null) icon.setImageDrawable(placeholder());
-            else icon.setImageDrawable(new BitmapDrawable(context.getResources(), app.icon));
+            else icon.setImageDrawable(Ui.appIcon(context, app.icon, Ui.dp(context, ICON_DP) * Ui.ICON_CORNER));
+            // A hairline above every row but the first, inset like Add app's; in the foreground,
+            // as the background shows a row's lift while it moves.
+            view.setForeground(index > 0 ? topHairline() : null);
             up.setContentDescription(context.getString(R.string.settings_move_up, label));
             down.setContentDescription(context.getString(R.string.settings_move_down, label));
             remove.setContentDescription(context.getString(R.string.settings_remove, label));

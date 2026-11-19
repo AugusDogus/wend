@@ -5,14 +5,13 @@ import android.graphics.BitmapShader;
 import android.graphics.Canvas;
 import android.graphics.Paint;
 import android.graphics.Rect;
+import android.graphics.RectF;
 import android.graphics.Shader;
 import android.graphics.drawable.AdaptiveIconDrawable;
 import android.graphics.drawable.Drawable;
 
 /** The app artwork fills one squircle; there is no surrounding icon tile. */
 final class AppIcon {
-    private static final float CORNER = 0.23f;
-
     private AppIcon() { }
 
     /** Renders artwork once into an antialiased squircle that any number of views can share. */
@@ -34,8 +33,8 @@ final class AppIcon {
         Bitmap masked = Bitmap.createBitmap(size, size, Bitmap.Config.ARGB_8888);
         Paint paint = new Paint(Paint.ANTI_ALIAS_FLAG | Paint.FILTER_BITMAP_FLAG);
         paint.setShader(new BitmapShader(layers, Shader.TileMode.CLAMP, Shader.TileMode.CLAMP));
-        float radius = size * CORNER;
-        new Canvas(masked).drawRoundRect(0, 0, size, size, radius, radius, paint);
+        // The continuous corners every icon is shown in, so no shape shows a different curve.
+        new Canvas(masked).drawPath(Squircle.path(new RectF(0, 0, size, size), size * Ui.ICON_CORNER), paint);
         layers.recycle();
         return masked;
     }

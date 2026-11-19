@@ -229,9 +229,7 @@ final class Dock extends FrameLayout implements AppCatalog.Listener {
     private void bind(ImageButton button, LauncherApp app) {
         button.setTag(app);
         // Every icon in the bar's inner corner shape, whatever shape its app draws.
-        // A faint edge keeps dark icons (Spotify's, Plex's) from melting into the dark glass.
-        button.setImageDrawable(new SquircleDrawable(0, Ui.dp(getContext(), Ui.INNER_RADIUS_DP)).picture(app.icon)
-                .edge(0x1AFFFFFF, Math.max(1, Ui.dp(getContext(), 1) / 2f)));
+        button.setImageDrawable(Ui.appIcon(getContext(), app.icon, Ui.dp(getContext(), Ui.INNER_RADIUS_DP)));
         button.setContentDescription(app.label);
     }
 
