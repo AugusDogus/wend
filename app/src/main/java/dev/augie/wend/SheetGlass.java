@@ -2,7 +2,6 @@ package dev.augie.wend;
 
 import android.graphics.Bitmap;
 import android.graphics.Canvas;
-import android.graphics.Color;
 import android.graphics.ColorFilter;
 import android.graphics.Paint;
 import android.graphics.PixelFormat;
@@ -18,8 +17,8 @@ import android.graphics.drawable.Drawable;
 final class SheetGlass extends Drawable {
     /** How much of the blurred screen shows through the tint once it arrives. */
     enum Density {
-        /** For icon grids: the launcher stays recognizable through the glass. */
-        LIGHT(0xB8),
+        /** For icon grids: the launcher stays recognizable through the glass, as on the cards. */
+        LIGHT(Ui.GLASS >>> 24),
         /** For reading: over bright map tiles, muted text keeps about 5:1 contrast. */
         DENSE(0xE0);
 
@@ -80,7 +79,7 @@ final class SheetGlass extends Drawable {
 
     @Override protected void onBoundsChange(Rect bounds) {
         sheen.setShader(new android.graphics.LinearGradient(bounds.left, bounds.top, bounds.right, bounds.bottom,
-                0x28FFFFFF, 0x24131D2C, android.graphics.Shader.TileMode.CLAMP));
+                0x28FFFFFF, Ui.GLASS & 0xFFFFFF | 0x24000000, android.graphics.Shader.TileMode.CLAMP));
         RectF inside = new RectF(bounds);
         inside.inset(.5f, .5f);
         Squircle.path(inside, corner, corner, 0, 0, shape);
@@ -103,7 +102,7 @@ final class SheetGlass extends Drawable {
             canvas.drawPath(shape, image);
         }
         int alpha = Math.round(CLEAR_ALPHA + (frostedAlpha - CLEAR_ALPHA) * frost);
-        tint.setColor(Color.argb(alpha, 0x10, 0x19, 0x22));
+        tint.setColor(Ui.GLASS & 0xFFFFFF | alpha << 24); // The cards' glass color.
         canvas.drawPath(shape, tint);
         canvas.drawPath(shape, sheen);
         canvas.drawPath(shape, edge);
