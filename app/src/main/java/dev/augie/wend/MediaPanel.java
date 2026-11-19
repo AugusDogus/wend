@@ -16,7 +16,6 @@ import android.text.TextUtils;
 import android.util.Log;
 import android.view.Gravity;
 import android.widget.ImageButton;
-import android.widget.ImageView;
 import android.widget.LinearLayout;
 import android.widget.TextView;
 import java.util.List;
@@ -28,14 +27,14 @@ import java.util.function.Supplier;
 final class MediaPanel extends LinearLayout {
     private final MediaSessionManager sessions;
     private final Handler handler = new Handler(Looper.getMainLooper());
-    private final ImageView artwork;
+    private final MediaArt artwork;
     private final EmbeddedVideo video;
     private final TextView title;
     private final TextView artist;
     private final TextView openApp;
     private final MediaProgress progress;
     /** The art shown, and the picture the card's glass was last tinted by; null for none. */
-    private Bitmap shownArt, tintedBy;
+    private Bitmap tintedBy;
     /** The music app whose name and icon (drawn once, as a bitmap) the card shows. */
     private String iconPackage, appLabel = "media app";
     private Bitmap appIcon;
@@ -72,45 +71,39 @@ final class MediaPanel extends LinearLayout {
         this.musicApp = musicApp;
         sessions = context.getSystemService(MediaSessionManager.class);
         setOrientation(VERTICAL);
-        // A player: art, title and controls centered in the card, as VIVID Car Launcher lays it out.
-        setGravity(Gravity.CENTER);
+        // A player on the card's 12 dp grid: the picture takes whatever height the rest leaves,
+        // so every gap stays one spacing unit (4 dp between the title and the artist, a pair).
         setBackground(Ui.glass(context));
-        int padding = Ui.dp(context, Ui.SPACE_DP);
-        setPadding(padding, padding, padding, padding);
+        int space = Ui.dp(context, Ui.SPACE_DP);
+        setPadding(space, space, space, space);
         video = new EmbeddedVideo(context, openVideo, () -> {
             if (!started) unsubscribe();
             videoPresentationEnded.run();
         });
-        LayoutParams videoLayout = new LayoutParams(-1, -2);
-        videoLayout.bottomMargin = Ui.dp(context, Ui.SPACE_DP);
-        addView(video, videoLayout);
-        artwork = new ImageView(context);
-        artwork.setScaleType(ImageView.ScaleType.FIT_XY);
-        artwork.setImportantForAccessibility(IMPORTANT_FOR_ACCESSIBILITY_NO);
-        // Sized so the whole player fits the PX6's card (372 dp tall) with a one-line title.
-        int art = Ui.dp(context, 112);
-        LayoutParams imageLayout = new LayoutParams(art, art);
-        imageLayout.bottomMargin = Ui.dp(context, Ui.SPACE_DP);
-        addView(artwork, imageLayout);
-        title = Ui.text(context, "Nothing playing", 21, Ui.TEXT);
+        addView(video, new LayoutParams(-1, 0, 1));
+        artwork = new MediaArt(context);
+        addView(artwork, new LayoutParams(-1, 0, 1));
+        title = Ui.text(context, "Nothing playing", 20, Ui.TEXT);
         title.setTypeface(Ui.medium());
         title.setGravity(Gravity.CENTER);
         title.setSingleLine(true);
         title.setEllipsize(TextUtils.TruncateAt.END);
-        addView(title, new LayoutParams(-1, -2));
+        LayoutParams titleLayout = new LayoutParams(-1, -2);
+        titleLayout.topMargin = space;
+        addView(title, titleLayout);
         artist = Ui.text(context, "Choose something to play", 14, Ui.MUTED);
         artist.setGravity(Gravity.CENTER);
         artist.setSingleLine(true);
         artist.setEllipsize(TextUtils.TruncateAt.END);
         LayoutParams artistLayout = new LayoutParams(-1, -2);
-        artistLayout.topMargin = Ui.dp(context, 6);
+        artistLayout.topMargin = Ui.dp(context, 4);
         addView(artist, artistLayout);
         progress = new MediaProgress(context);
         LayoutParams progressLayout = new LayoutParams(-1, Ui.dp(context, 3));
-        progressLayout.setMargins(Ui.dp(context, Ui.SPACE_DP), Ui.dp(context, Ui.SPACE_DP), Ui.dp(context, Ui.SPACE_DP), 0);
+        progressLayout.topMargin = space;
         addView(progress, progressLayout);
         LinearLayout controls = new LinearLayout(context);
-        controls.setGravity(Gravity.CENTER);
+        controls.setGravity(Gravity.CENTER_VERTICAL);
         previous = Ui.iconButton(context, Ui.Icon.PREVIOUS, "Previous track", () -> {
             if (controller != null) controller.getTransportControls().skipToPrevious();
         });
@@ -122,29 +115,35 @@ final class MediaPanel extends LinearLayout {
         next = Ui.iconButton(context, Ui.Icon.NEXT, "Next track", () -> {
             if (controller != null) controller.getTransportControls().skipToNext();
         });
-        // Play is the big round control between the skips, white with a dark glyph.
-        int round = Ui.dp(context, 60);
+        // Play is the big round control, white with a dark glyph; the three sit evenly across the card.
+        int round = Ui.dp(context, 56);
         play.setBackground(Ui.pressable(oval(Ui.TEXT)));
-        play.setPadding(Ui.dp(context, 16), Ui.dp(context, 16), Ui.dp(context, 16), Ui.dp(context, 16));
-        LayoutParams skip = new LayoutParams(Ui.dp(context, 56), Ui.dp(context, 56));
-        LayoutParams middle = new LayoutParams(round, round);
-        middle.setMargins(Ui.dp(context, 28), 0, Ui.dp(context, 28), 0);
-        controls.addView(previous, skip);
-        controls.addView(play, middle);
-        controls.addView(next, new LayoutParams(skip));
-        LayoutParams controlsLayout = new LayoutParams(-1, Ui.dp(context, 64));
-        controlsLayout.topMargin = Ui.dp(context, Ui.SPACE_DP / 2);
+        int glyph = Ui.dp(context, 16);
+        play.setPadding(glyph, glyph, glyph, glyph);
+        int target = Ui.dp(context, 48);
+        controls.addView(new android.view.View(context), new LayoutParams(0, 1, 1));
+        controls.addView(previous, new LayoutParams(target, target));
+        controls.addView(new android.view.View(context), new LayoutParams(0, 1, 1));
+        controls.addView(play, new LayoutParams(round, round));
+        controls.addView(new android.view.View(context), new LayoutParams(0, 1, 1));
+        controls.addView(next, new LayoutParams(target, target));
+        controls.addView(new android.view.View(context), new LayoutParams(0, 1, 1));
+        LayoutParams controlsLayout = new LayoutParams(-1, round);
+        controlsLayout.topMargin = space;
         addView(controls, controlsLayout);
         openApp = Ui.action(context, "Open music", openMusic);
         openApp.setSingleLine(true);
         openApp.setEllipsize(TextUtils.TruncateAt.END);
         openApp.setTextColor(Ui.TEXT);
         openApp.setTextSize(15);
-        openApp.setBackground(Ui.pressable(new SquircleDrawable(0x24FFFFFF, Ui.dp(context, 24))));
-        openApp.setPadding(Ui.dp(context, 18), 0, Ui.dp(context, 24), 0);
+        openApp.setMinHeight(0);
+        int pill = Ui.dp(context, 44);
+        openApp.setBackground(Ui.pressable(new SquircleDrawable(0x24FFFFFF, pill / 2f)));
+        openApp.setPadding(Ui.dp(context, 14), 0, Ui.dp(context, 20), 0);
         openApp.setCompoundDrawablePadding(Ui.dp(context, 10));
-        LayoutParams openLayout = new LayoutParams(-2, Ui.dp(context, 48));
-        openLayout.topMargin = Ui.dp(context, Ui.SPACE_DP / 2);
+        LayoutParams openLayout = new LayoutParams(-2, pill);
+        openLayout.topMargin = space;
+        openLayout.gravity = Gravity.CENTER_HORIZONTAL;
         addView(openApp, openLayout);
         render();
     }
@@ -344,27 +343,8 @@ final class MediaPanel extends LinearLayout {
         }
         label = appLabel;
         boolean showsVideo = youTube || videoState != VideoCardState.HIDDEN;
-        if (showsVideo) {
-            artwork.setVisibility(GONE);
-            artwork.setImageDrawable(null);
-        } else if (bitmap != null) {
-            artwork.setVisibility(VISIBLE);
-            artwork.setScaleType(ImageView.ScaleType.FIT_XY);
-            artwork.setPadding(0, 0, 0, 0);
-            artwork.setBackground(null);
-            if (shownArt != bitmap) artwork.setImageDrawable(Ui.inner(getContext(), 0).picture(bitmap));
-        } else {
-            // Nothing to show: the music app's own icon in the art's place, so the card keeps its shape.
-            artwork.setVisibility(VISIBLE);
-            artwork.setScaleType(ImageView.ScaleType.FIT_CENTER);
-            int inset = Ui.dp(getContext(), 30);
-            artwork.setPadding(inset, inset, inset, inset);
-            artwork.setBackground(Ui.inner(getContext(), 0x1AFFFFFF));
-            // The app's icon cut to the same continuous corners, at an icon's proportions ({@link Ui#ICON_CORNER}).
-            artwork.setImageDrawable(appIcon == null ? null
-                    : new SquircleDrawable(0, Ui.dp(getContext(), 52) * Ui.ICON_CORNER).picture(appIcon));
-        }
-        shownArt = showsVideo ? null : bitmap;
+        artwork.setVisibility(showsVideo ? GONE : VISIBLE);
+        artwork.show(showsVideo ? null : bitmap);
         // The card takes on a little of what it shows, as VIVID's does.
         Bitmap shown = videoState != VideoCardState.HIDDEN ? videoArt : bitmap;
         if (shown != tintedBy) {

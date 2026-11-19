@@ -85,8 +85,10 @@ final class EmbeddedVideo extends FrameLayout {
         setVisibility(GONE);
     }
 
+    /** 16:9 of its width, unless its parent gives it an exact height, as the media card's picture box does. */
     @Override protected void onMeasure(int widthSpec, int heightSpec) {
-        int height = Math.round(MeasureSpec.getSize(widthSpec) * 9f / 16f);
+        int height = MeasureSpec.getMode(heightSpec) == MeasureSpec.EXACTLY ? MeasureSpec.getSize(heightSpec)
+                : Math.round(MeasureSpec.getSize(widthSpec) * 9f / 16f);
         super.onMeasure(widthSpec, MeasureSpec.makeMeasureSpec(height, MeasureSpec.EXACTLY));
     }
 
@@ -502,11 +504,13 @@ final class EmbeddedVideo extends FrameLayout {
         if (player == null || playerSurface == null || (state != State.PREPARING && state != State.SHOWN)) return;
         if (bounds != null && sameBounds(bounds, previousBounds)
                 && (state == State.SHOWN || bounds.advances(previousBounds))) {
-            float scale = Math.min(getWidth() / bounds.width, getHeight() / bounds.height);
-            float x = (getWidth() - bounds.width * scale) / 2 - bounds.left * scale;
-            float y = (getHeight() - bounds.height * scale) / 2 - bounds.top * scale;
-            Rect crop = new Rect(Math.round(bounds.left), Math.round(bounds.top),
-                    Math.round(bounds.left + bounds.width), Math.round(bounds.top + bounds.height));
+            // The video fills the card, as its still does: scaled to cover it, its overflow cropped evenly.
+            float scale = Math.max(getWidth() / bounds.width, getHeight() / bounds.height);
+            float shownWidth = getWidth() / scale, shownHeight = getHeight() / scale;
+            float left = bounds.left + (bounds.width - shownWidth) / 2, top = bounds.top + (bounds.height - shownHeight) / 2;
+            float x = -left * scale;
+            float y = -top * scale;
+            Rect crop = new Rect(Math.round(left), Math.round(top), Math.round(left + shownWidth), Math.round(top + shownHeight));
             // The View remains unscaled. Its clip is in card coordinates; the
             // source-video crop belongs only to the transformed compositor root.
             player.setClipBounds(new Rect(0, 0, getWidth(), getHeight()));

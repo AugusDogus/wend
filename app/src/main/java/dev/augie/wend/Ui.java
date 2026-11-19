@@ -45,7 +45,7 @@ final class Ui {
     /** Controls that cannot be used right now keep their place at this opacity. */
     static final float DISABLED_ALPHA = 0.38f;
 
-    enum Icon { APPS, SETTINGS, PLAY, PAUSE, PREVIOUS, NEXT, CLOSE, BACK, ADD, REMOVE, UP, DOWN, FORWARD, FULLSCREEN, PIN }
+    enum Icon { APPS, SETTINGS, PLAY, PAUSE, PREVIOUS, NEXT, CLOSE, BACK, ADD, REMOVE, UP, DOWN, FORWARD, FULLSCREEN, PIN, MUSIC }
 
     private Ui() { }
 
@@ -236,6 +236,21 @@ final class Ui {
                     pin.addCircle(12, 9, 2.5f, Path.Direction.CW);
                     pin.setFillType(Path.FillType.EVEN_ODD);
                     canvas.drawPath(pin, paint);
+                    break;
+                }
+                case MUSIC: {
+                    // Two beamed eighth notes.
+                    canvas.drawCircle(7.5f, 17.5f, 3, paint);
+                    canvas.drawCircle(17, 15.5f, 3, paint);
+                    canvas.drawRect(9.5f, 6, 10.5f + .5f, 17.5f, paint);
+                    canvas.drawRect(19, 4, 20.5f, 15.5f, paint);
+                    Path beam = new Path();
+                    beam.moveTo(9.5f, 5.5f);
+                    beam.lineTo(20.5f, 3);
+                    beam.lineTo(20.5f, 6.5f);
+                    beam.lineTo(9.5f, 9);
+                    beam.close();
+                    canvas.drawPath(beam, paint);
                     break;
                 }
                 case PAUSE:
