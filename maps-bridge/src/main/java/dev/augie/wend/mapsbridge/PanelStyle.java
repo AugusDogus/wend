@@ -113,14 +113,18 @@ final class PanelStyle implements Application.ActivityLifecycleCallbacks {
             }
             float density = root.getResources().getDisplayMetrics().density;
             int space = Math.round(SPACE_DP * density);
-            hide(root, "footer_container");
+            // Planning a route, the footer holds Start and the sheet the routes: both stay.
+            boolean planning = find(root, "trip_details_footer_layout") != null;
+            View footer = find(root, "footer_container");
+            if (planning) release(footer);
+            else hold(footer, View.INVISIBLE);
             // The explore sheet stays shown, as Maps hides its map buttons without it, but slides
             // below the card, out of sight and out of reach.
             View sheet = find(root, "custom_slider_container");
-            if (sheet != null && !GuidanceState.guiding) {
+            if (sheet != null && !GuidanceState.guiding && !planning) {
                 remember(sheet);
                 if (sheet.getTranslationY() != root.getHeight()) sheet.setTranslationY(root.getHeight());
-            } else {
+            } else if (sheet != null && sheet.getTranslationY() == root.getHeight()) {
                 restore(sheet);
             }
             hold(find(root, "search_omnibox_live_view_entry_layout"), View.GONE);
@@ -138,12 +142,20 @@ final class PanelStyle implements Application.ActivityLifecycleCallbacks {
     }
 
     /**
-     * The search bar: its pill (the first child of Maps' card around it) in Wend's glass and a
-     * continuous 16 dp shape, its top left 12 dp from the card's; the card around it goes clear.
+     * The search bar, or the route's start and end while planning one: the first child of Maps'
+     * card around it in Wend's glass and a continuous 16 dp shape, as wide as Wend's card less
+     * 12 dp each side and its top left 12 dp from the card's; the card around it goes clear.
      */
     private void styleSearch(View root, int space, float density) {
         View omnibox = find(root, "mod_search_omnibox_layout");
-        View card = omnibox == null ? null : cardAround(omnibox);
+        if (omnibox != null && omnibox.isShown()) styleCard(root, cardAround(omnibox), space, density);
+        View header = find(root, "header_container");
+        if (header != null && header.isShown()) {
+            styleCard(root, findClass(header, "com.google.android.material.card.MaterialCardView"), space, density);
+        }
+    }
+
+    private void styleCard(View root, View card, int space, float density) {
         if (!(card instanceof ViewGroup) || ((ViewGroup) card).getChildCount() == 0 || card.getWidth() == 0) return;
         View pill = ((ViewGroup) card).getChildAt(0);
         remember(card);
@@ -215,10 +227,26 @@ final class PanelStyle implements Application.ActivityLifecycleCallbacks {
         }
         // The trip sheet's background is drawn by the slider around it.
         View slider = find(root, "custom_slider_container");
-        if (slider != null && GuidanceState.guiding) maskWide(slider, CARD_RADIUS_DP * density, 0);
+        if (slider != null && slider.getTranslationY() == 0) maskWide(slider, CARD_RADIUS_DP * density, 0);
         View speed = find(root, "speedometer");
-        if (speed != null && speed.getParent() instanceof View) {
-            maskWide((View) speed.getParent(), INNER_RADIUS_DP * density, INNER_RADIUS_DP * density);
+        if (speed != null && speed.getWidth() > 0) {
+            // The box is the outermost of the views around the speedometer as wide as it; its
+            // parent places it.
+            View box = speed;
+            while (box.getLeft() == 0 && box.getParent() instanceof View
+                    && ((View) box.getParent()).getWidth() == box.getWidth()) box = (View) box.getParent();
+            // Maps sets it the same distance from the card's side as from the trip sheet: it moves
+            // to 12 dp from both, so measured from the side, it moves down as much as it moves left.
+            int[] at = new int[2], origin = new int[2];
+            box.getLocationInWindow(at);
+            root.getLocationInWindow(origin);
+            float shift = space - (at[0] - origin[0] - box.getTranslationX());
+            remember(box);
+            if (box.getTranslationX() != shift) {
+                box.setTranslationX(shift);
+                box.setTranslationY(-shift);
+            }
+            maskWide(box, INNER_RADIUS_DP * density, INNER_RADIUS_DP * density);
         }
     }
 
@@ -310,6 +338,18 @@ final class PanelStyle implements Application.ActivityLifecycleCallbacks {
         }
     }
 
+    /** Gives {@code view} back to Maps: the visibility it last asked, and no longer held. */
+    private void release(View view) {
+        if (view == null || !hidden.containsKey(view)) return;
+        hidden.remove(view);
+        Integer asked = wanted.remove(view);
+        if (asked != null && view.getVisibility() != asked) {
+            applying = true;
+            view.setVisibility(asked);
+            applying = false;
+        }
+    }
+
     private void remember(View view) {
         if (!styled.containsKey(view)) styled.put(view, new Before(view));
     }
@@ -321,16 +361,7 @@ final class PanelStyle implements Application.ActivityLifecycleCallbacks {
     }
 
     private void restoreAll() {
-        for (Map.Entry<View, Integer> entry : new WeakHashMap<>(hidden).entrySet()) {
-            View view = entry.getKey();
-            Integer asked = wanted.remove(view);
-            hidden.remove(view);
-            if (asked != null) {
-                applying = true;
-                view.setVisibility(asked);
-                applying = false;
-            }
-        }
+        for (View view : new WeakHashMap<>(hidden).keySet()) release(view);
         for (Map.Entry<View, Integer> entry : new WeakHashMap<>(widths).entrySet()) {
             ViewGroup.LayoutParams size = entry.getKey().getLayoutParams();
             if (size != null) {
