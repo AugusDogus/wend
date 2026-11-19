@@ -21,7 +21,11 @@ other, and the dock is a bar of the same glass along the bottom. The moving back
 around and between them. The media card and the bar are frosted glass (`Ui.glass`: a 35% dark
 navy tint with a faint light edge); Maps' card is rounded on all four corners by masks that
 copy the background's pixels over Maps' surface. The settings preview (`LayoutPreview`) draws
-the same layout. Maps itself turns dark with its own setting (Settings > Theme > Always in
+the same layout. The media card is a centered player: 120 dp art, a one-line title and the
+artist, a progress line (`MediaProgress`, moved along once a second while a track plays and
+hidden when the session gives no length), skip buttons around a round white play button, and a
+pill to open the music app; with a video card at its top the art and line make way for it.
+It fits the PX6's 386 dp card. Maps itself turns dark with its own setting (Settings > Theme > Always in
 dark theme), which Maps keeps; Wend does not change it.
 
 ## Moving background
