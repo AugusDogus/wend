@@ -1,7 +1,6 @@
 package dev.augie.wend;
 
 import android.app.Activity;
-import android.graphics.drawable.BitmapDrawable;
 import android.text.Editable;
 import android.text.InputType;
 import android.text.TextUtils;
@@ -233,8 +232,9 @@ final class AppBrowser implements AppCatalog.Listener {
         tile.setTag(app);
         tile.setText(app.label);
         tile.setContentDescription(description);
-        BitmapDrawable icon = new BitmapDrawable(activity.getResources(), app.icon);
         int size = Ui.dp(activity, AppCatalog.ICON_DP);
+        // Every app's icon in the same continuous corners, at an icon's proportions (22% of its size).
+        SquircleDrawable icon = new SquircleDrawable(0, size * Ui.ICON_CORNER).picture(app.icon);
         icon.setBounds(0, 0, size, size);
         tile.setCompoundDrawables(null, icon, null, null);
         tile.setOnClickListener(v -> chooser.onChosen(app));

@@ -152,34 +152,27 @@ final class LayoutPreview extends View {
     private void glass(Canvas canvas, float left, float top, float right, float bottom) {
         rect.set(left, top, right, bottom);
         fill.setColor(Ui.GLASS);
-        canvas.drawRoundRect(rect, Ui.CARD_RADIUS_DP, Ui.CARD_RADIUS_DP, fill);
+        canvas.drawPath(Squircle.path(rect, Ui.CARD_RADIUS_DP), fill);
     }
 
     private void drawDock(Canvas canvas) {
         glass(canvas, CONTENT_X, BAR_TOP, CONTENT_X + CONTENT_W, BAR_TOP + DockLayout.BAR_DP);
         float middle = BAR_TOP + DockLayout.BAR_DP / 2f;
-        // Pins and Apps from the left, as in Dock.
-        float size = DockLayout.BUTTON_DP - 8; // Dock icons sit inside 4 dp of button padding.
-        float x = CONTENT_X + DockLayout.PADDING_DP + DockLayout.GAP_DP;
+        // Pins from the left, each cut to the bar's inner corners, as in Dock.
+        float x = CONTENT_X + Ui.SPACE_DP;
         for (Bitmap bitmap : dockIcons) {
-            rect.set(x + 4, middle - size / 2, x + 4 + size, middle + size / 2);
+            rect.set(x, middle - DockLayout.BUTTON_DP / 2f, x + DockLayout.BUTTON_DP, middle + DockLayout.BUTTON_DP / 2f);
+            canvas.save();
+            canvas.clipPath(Squircle.path(rect, Ui.INNER_RADIUS_DP));
             canvas.drawBitmap(bitmap, null, rect, icon);
+            canvas.restore();
             x += DockLayout.SLOT_DP;
         }
-        fill.setColor(0xCCF1F6FB);
-        float center = x + DockLayout.BUTTON_DP / 2f;
-        for (int row = 0; row < 3; row++) {
-            for (int column = 0; column < 3; column++) {
-                canvas.drawCircle(center - 7 + column * 7, middle - 7 + row * 7, 2.2f, fill);
-            }
-        }
-        // Settings, then the clock and date at the right end.
-        float right = CONTENT_X + CONTENT_W - DockLayout.PADDING_DP;
-        float settings = right - DockLayout.CLOCK_DP - DockLayout.BUTTON_DP / 2f;
-        stroke.setColor(0xCCF1F6FB);
-        stroke.setStrokeWidth(2.5f);
-        canvas.drawLine(settings - 10, middle - 5, settings + 10, middle - 5, stroke);
-        canvas.drawLine(settings - 10, middle + 5, settings + 10, middle + 5, stroke);
+        // The drawer's grab handle at the bar's top center, and the clock and date at its right end.
+        fill.setColor(0x66FFFFFF);
+        float center = CONTENT_X + CONTENT_W / 2;
+        bar(canvas, center - 18, BAR_TOP + (Ui.SPACE_DP - 4) / 2f, 36, 4);
+        float right = CONTENT_X + CONTENT_W - Ui.SPACE_DP;
         fill.setColor(0xCCF1F6FB);
         bar(canvas, right - 56, middle - 14, 56, 15);
         fill.setColor(0x80A8B9CC);
@@ -196,8 +189,8 @@ final class LayoutPreview extends View {
         float width = (1 - share) * (CONTENT_W - Ui.CARD_GAP_DP);
         float center = start + width / 2;
         fill.setColor(0x33F1F6FB);
-        rect.set(center - 56, 70, center + 56, 182);
-        canvas.drawRoundRect(rect, 14, 14, fill);
+        rect.set(center - 56, 60, center + 56, 172);
+        canvas.drawPath(Squircle.path(rect, Ui.INNER_RADIUS_DP), fill);
         fill.setColor(0xD9F1F6FB);
         bar(canvas, center - width * 0.3f, 198, width * 0.6f, 18);
         fill.setColor(0x80A8B9CC);
@@ -216,10 +209,9 @@ final class LayoutPreview extends View {
     }
 
     private void drawMap(Canvas canvas, float x, float width, float unit) {
-        // A card, rounded on all four corners, as in the launcher.
+        // A card with continuous corners, as in the launcher.
         rect.set(x, CARD_TOP, x + width, CARD_BOTTOM);
-        path.reset();
-        path.addRoundRect(rect, Ui.CARD_RADIUS_DP, Ui.CARD_RADIUS_DP, Path.Direction.CW);
+        Squircle.path(rect, Ui.CARD_RADIUS_DP, Ui.CARD_RADIUS_DP, Ui.CARD_RADIUS_DP, Ui.CARD_RADIUS_DP, path);
         canvas.save();
         canvas.clipPath(path);
         fill.setColor(0xFF223C3F);

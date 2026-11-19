@@ -893,7 +893,7 @@ final class EmbeddedMaps extends MapPanel {
 
     /** The panel is a card: all four corners are rounded, wherever it sits. */
     @Override void setInnerCorners(boolean mapsOnRight) {
-        setBackground(Ui.surface(getContext(), Ui.PANEL, Ui.CARD_RADIUS_DP));
+        setBackground(new SquircleDrawable(Ui.PANEL, Ui.dp(getContext(), Ui.CARD_RADIUS_DP)));
         for (View corner : corners) removeView(corner);
         corners.clear();
         for (MapCornerMask.Corner corner : MapCornerMask.Corner.values()) corners.add(addCorner(corner));
@@ -902,8 +902,9 @@ final class EmbeddedMaps extends MapPanel {
     @Override void showOver(MovingBackground behind) { background = behind; }
 
     private View addCorner(MapCornerMask.Corner corner) {
-        View mask = new MapCornerMask(getContext(), corner, null, background);
-        int size = Ui.dp(getContext(), Ui.CARD_RADIUS_DP);
+        float radius = Ui.dp(getContext(), Ui.CARD_RADIUS_DP);
+        View mask = new MapCornerMask(getContext(), corner, null, background, radius, null);
+        int size = MapCornerMask.size(radius);
         addView(mask, new LayoutParams(size, size, corner.gravity));
         return mask;
     }

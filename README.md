@@ -12,7 +12,7 @@ https://github.com/user-attachments/assets/1cf1a694-c676-4b99-805c-ce1088c85269
 - **Music controls** for whichever app is playing, with a music app of your choice (YouTube Music by default) for the panel's open button.
 - **Floating windows.** Open a video fullscreen while navigating and Maps floats above it with its next-turn card; open Maps and a playing YouTube video floats above it. Drag a window to any corner, tap it for play/pause, fullscreen and close, double-tap to swap, or drag it off the bottom to close it.
 - **Resumes guidance** if Maps is killed mid-trip.
-- **App drawer** with instant search, and a **dock bar** of up to ten apps.
+- **App drawer** with instant search, and a **dock bar** of up to six apps; swipe it up for the drawer.
 - **Settings sheet** for the map side and width, dock apps, music app and floating windows.
 
 ## Install on the PX6

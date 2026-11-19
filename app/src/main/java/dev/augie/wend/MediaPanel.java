@@ -36,6 +36,11 @@ final class MediaPanel extends LinearLayout {
     private final MediaProgress progress;
     /** The art shown, and the picture the card's glass was last tinted by; null for none. */
     private Bitmap shownArt, tintedBy;
+    /** The music app whose name and icon (drawn once, as a bitmap) the card shows. */
+    private String iconPackage, appLabel = "media app";
+    private Bitmap appIcon;
+    /** The card's glass color now, which the video's corners paint over the background too. */
+    private int glass = Ui.GLASS;
     /** Moves the progress line along once a second while a track plays. */
     private final Runnable tick = this::tick;
     private final ImageButton previous;
@@ -70,24 +75,22 @@ final class MediaPanel extends LinearLayout {
         // A player: art, title and controls centered in the card, as VIVID Car Launcher lays it out.
         setGravity(Gravity.CENTER);
         setBackground(Ui.glass(context));
-        int padding = Ui.dp(context, 16);
+        int padding = Ui.dp(context, Ui.SPACE_DP);
         setPadding(padding, padding, padding, padding);
         video = new EmbeddedVideo(context, openVideo, () -> {
             if (!started) unsubscribe();
             videoPresentationEnded.run();
         });
         LayoutParams videoLayout = new LayoutParams(-1, -2);
-        videoLayout.bottomMargin = Ui.dp(context, 16);
+        videoLayout.bottomMargin = Ui.dp(context, Ui.SPACE_DP);
         addView(video, videoLayout);
         artwork = new ImageView(context);
-        artwork.setScaleType(ImageView.ScaleType.CENTER_CROP);
-        artwork.setBackground(Ui.surface(context, Ui.BACKGROUND, 10));
-        artwork.setClipToOutline(true);
+        artwork.setScaleType(ImageView.ScaleType.FIT_XY);
         artwork.setImportantForAccessibility(IMPORTANT_FOR_ACCESSIBILITY_NO);
-        // Sized so the whole player fits the PX6's card (386 dp tall) with a one-line title.
-        int art = Ui.dp(context, 120);
+        // Sized so the whole player fits the PX6's card (372 dp tall) with a one-line title.
+        int art = Ui.dp(context, 112);
         LayoutParams imageLayout = new LayoutParams(art, art);
-        imageLayout.bottomMargin = Ui.dp(context, 14);
+        imageLayout.bottomMargin = Ui.dp(context, Ui.SPACE_DP);
         addView(artwork, imageLayout);
         title = Ui.text(context, "Nothing playing", 21, Ui.TEXT);
         title.setTypeface(Ui.medium());
@@ -104,7 +107,7 @@ final class MediaPanel extends LinearLayout {
         addView(artist, artistLayout);
         progress = new MediaProgress(context);
         LayoutParams progressLayout = new LayoutParams(-1, Ui.dp(context, 3));
-        progressLayout.setMargins(Ui.dp(context, 12), Ui.dp(context, 16), Ui.dp(context, 12), 0);
+        progressLayout.setMargins(Ui.dp(context, Ui.SPACE_DP), Ui.dp(context, Ui.SPACE_DP), Ui.dp(context, Ui.SPACE_DP), 0);
         addView(progress, progressLayout);
         LinearLayout controls = new LinearLayout(context);
         controls.setGravity(Gravity.CENTER);
@@ -130,18 +133,18 @@ final class MediaPanel extends LinearLayout {
         controls.addView(play, middle);
         controls.addView(next, new LayoutParams(skip));
         LayoutParams controlsLayout = new LayoutParams(-1, Ui.dp(context, 64));
-        controlsLayout.topMargin = Ui.dp(context, 8);
+        controlsLayout.topMargin = Ui.dp(context, Ui.SPACE_DP / 2);
         addView(controls, controlsLayout);
         openApp = Ui.action(context, "Open music", openMusic);
         openApp.setSingleLine(true);
         openApp.setEllipsize(TextUtils.TruncateAt.END);
         openApp.setTextColor(Ui.TEXT);
         openApp.setTextSize(15);
-        openApp.setBackground(Ui.pressable(Ui.surface(context, 0x24FFFFFF, 24)));
+        openApp.setBackground(Ui.pressable(new SquircleDrawable(0x24FFFFFF, Ui.dp(context, 24))));
         openApp.setPadding(Ui.dp(context, 18), 0, Ui.dp(context, 24), 0);
         openApp.setCompoundDrawablePadding(Ui.dp(context, 10));
         LayoutParams openLayout = new LayoutParams(-2, Ui.dp(context, 48));
-        openLayout.topMargin = Ui.dp(context, 10);
+        openLayout.topMargin = Ui.dp(context, Ui.SPACE_DP / 2);
         addView(openApp, openLayout);
         render();
     }
@@ -152,6 +155,9 @@ final class MediaPanel extends LinearLayout {
         shape.setColor(color);
         return shape;
     }
+
+    /** The moving background behind Wend: the video card's corners copy it, under the card's glass. */
+    void showOver(MovingBackground background) { video.roundCorners(background, () -> glass); }
 
     String musicPackage() { return controller == null ? musicApp.get() : controller.getPackageName(); }
 
@@ -325,46 +331,53 @@ final class MediaPanel extends LinearLayout {
         });
         PackageManager pm = getContext().getPackageManager();
         String label;
-        android.graphics.drawable.Drawable icon = null;
-        try {
-            android.content.pm.ApplicationInfo info = pm.getApplicationInfo(musicPackage(), 0);
-            label = pm.getApplicationLabel(info).toString();
-            icon = pm.getApplicationIcon(info);
-        } catch (PackageManager.NameNotFoundException error) {
-            label = "media app";
+        if (!musicPackage().equals(iconPackage)) {
+            iconPackage = musicPackage();
+            appIcon = null;
+            try {
+                android.content.pm.ApplicationInfo info = pm.getApplicationInfo(iconPackage, 0);
+                appLabel = pm.getApplicationLabel(info).toString();
+                appIcon = Ui.bitmap(pm.getApplicationIcon(info), Ui.dp(getContext(), 64));
+            } catch (PackageManager.NameNotFoundException error) {
+                appLabel = "media app";
+            }
         }
+        label = appLabel;
         boolean showsVideo = youTube || videoState != VideoCardState.HIDDEN;
         if (showsVideo) {
             artwork.setVisibility(GONE);
             artwork.setImageDrawable(null);
         } else if (bitmap != null) {
             artwork.setVisibility(VISIBLE);
-            artwork.setScaleType(ImageView.ScaleType.CENTER_CROP);
+            artwork.setScaleType(ImageView.ScaleType.FIT_XY);
             artwork.setPadding(0, 0, 0, 0);
-            artwork.setBackground(Ui.surface(getContext(), Ui.BACKGROUND, 16));
-            if (shownArt != bitmap) artwork.setImageBitmap(bitmap);
+            artwork.setBackground(null);
+            if (shownArt != bitmap) artwork.setImageDrawable(Ui.inner(getContext(), 0).picture(bitmap));
         } else {
             // Nothing to show: the music app's own icon in the art's place, so the card keeps its shape.
             artwork.setVisibility(VISIBLE);
             artwork.setScaleType(ImageView.ScaleType.FIT_CENTER);
             int inset = Ui.dp(getContext(), 30);
             artwork.setPadding(inset, inset, inset, inset);
-            artwork.setBackground(Ui.surface(getContext(), 0x1AFFFFFF, 16));
-            artwork.setImageDrawable(icon);
+            artwork.setBackground(Ui.inner(getContext(), 0x1AFFFFFF));
+            // The app's icon cut to the same continuous corners, at an icon's proportions ({@link Ui#ICON_CORNER}).
+            artwork.setImageDrawable(appIcon == null ? null
+                    : new SquircleDrawable(0, Ui.dp(getContext(), 52) * Ui.ICON_CORNER).picture(appIcon));
         }
         shownArt = showsVideo ? null : bitmap;
         // The card takes on a little of what it shows, as VIVID's does.
         Bitmap shown = videoState != VideoCardState.HIDDEN ? videoArt : bitmap;
         if (shown != tintedBy) {
             tintedBy = shown;
-            setBackground(Ui.glass(getContext(), shown == null ? Ui.GLASS : Ui.tintedGlass(averageColor(shown), .3f)));
+            glass = shown == null ? Ui.GLASS : Ui.tintedGlass(averageColor(shown), .3f);
+            setBackground(Ui.glass(getContext(), glass));
+            video.invalidateCorners();
         }
         openApp.setText(label);
         openApp.setContentDescription("Open " + label);
-        if (icon != null) {
+        if (appIcon != null) {
             int size = Ui.dp(getContext(), 24);
-            android.graphics.drawable.Drawable small = icon.getConstantState() == null ? icon
-                    : icon.getConstantState().newDrawable().mutate();
+            SquircleDrawable small = new SquircleDrawable(0, size * Ui.ICON_CORNER).picture(appIcon);
             small.setBounds(0, 0, size, size);
             openApp.setCompoundDrawablesRelative(small, null, null, null);
         } else {

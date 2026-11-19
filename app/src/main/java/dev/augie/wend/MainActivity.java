@@ -76,6 +76,7 @@ public final class MainActivity extends Activity {
         maps.showOver(background);
         media = new MediaPanel(this, settings::musicApp, this::openMusic, this::openVideo,
                 () -> maps.returnFromFloating());
+        media.showOver(background);
         // The dock and the map side are places in the car, not reading order, so the row of
         // panels never mirrors; each panel still lays out its own content for the locale.
         root.setLayoutDirection(View.LAYOUT_DIRECTION_LTR);

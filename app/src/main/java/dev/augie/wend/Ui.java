@@ -60,14 +60,26 @@ final class Ui {
         return drawable;
     }
 
-    /** A card of frosted glass with {@link #CARD_RADIUS_DP} corners. */
-    static GradientDrawable glass(Context context) { return glass(context, GLASS); }
+    /** A card of glass with continuous {@link #CARD_RADIUS_DP} corners. */
+    static SquircleDrawable glass(Context context) { return glass(context, GLASS); }
 
     /** A card of glass in {@code color}, such as {@link #GLASS} tinted by what the card shows. */
-    static GradientDrawable glass(Context context, int color) {
-        GradientDrawable drawable = surface(context, color, CARD_RADIUS_DP);
-        drawable.setStroke(Math.max(1, dp(context, 1) / 2), GLASS_EDGE);
-        return drawable;
+    static SquircleDrawable glass(Context context, int color) {
+        return new SquircleDrawable(color, dp(context, CARD_RADIUS_DP)).edge(GLASS_EDGE, Math.max(1, dp(context, 1) / 2f));
+    }
+
+    /** @return {@code drawable} drawn into a square bitmap {@code size} pixels wide */
+    static android.graphics.Bitmap bitmap(Drawable drawable, int size) {
+        android.graphics.Bitmap bitmap = android.graphics.Bitmap.createBitmap(size, size, android.graphics.Bitmap.Config.ARGB_8888);
+        android.graphics.Canvas canvas = new android.graphics.Canvas(bitmap);
+        drawable.setBounds(0, 0, size, size);
+        drawable.draw(canvas);
+        return bitmap;
+    }
+
+    /** A shape inside a card, with the card's corners brought in by its padding. */
+    static SquircleDrawable inner(Context context, int color) {
+        return new SquircleDrawable(color, dp(context, INNER_RADIUS_DP));
     }
 
     /** @return {@link #GLASS} with a share of {@code tint}'s color in it, its opacity kept */
@@ -100,7 +112,7 @@ final class Ui {
     static LinearLayout card(Context context) {
         LinearLayout card = new LinearLayout(context);
         card.setOrientation(LinearLayout.VERTICAL);
-        card.setBackground(surface(context, CARD, 14));
+        card.setBackground(inner(context, CARD));
         card.setClipToOutline(true);
         return card;
     }

@@ -15,20 +15,42 @@ checked before the merge, on the merged build, and for the review fixes.
 
 ## Cards and bar
 
-Since 2026-11-18 the home screen is laid out like VIVID Car Launcher's: Maps and the media
-panel are separate cards with 24 dp corners, 12 dp from the screen's edges and from each
-other, and the dock is a bar of the same glass along the bottom. The moving background shows
-around and between them. The media card and the bar are glass (`Ui.glass`: a 62% deep navy
-tint with a faint light edge); the media card takes 30% of its color from the average of the
-art or video thumbnail it shows (`Ui.tintedGlass`); Maps' card is rounded on all four corners by masks that
-copy the background's pixels over Maps' surface. The settings preview (`LayoutPreview`) draws
-the same layout. The media card is a centered player: 120 dp art (the music app's
-icon on a faint tile when there is none), a one-line title and the
-artist, a progress line (`MediaProgress`, moved along once a second while a track plays and
-hidden when the session gives no length), skip buttons around a round white play button, and a
-pill with the music app's icon and name that opens it; with a video card at its top the art and line make way for it.
-It fits the PX6's 386 dp card. Maps itself turns dark with its own setting (Settings > Theme > Always in
-dark theme), which Maps keeps; Wend does not change it.
+Since 2026-11-18 the home screen is laid out like VIVID Car Launcher's, to one system:
+
+- **One spacing unit, 12 dp** (`Ui.SPACE_DP`): the screen's margin, the gaps between Maps' card,
+  the media card and the dock bar, the padding inside the media card and the bar, and the gaps
+  between the bar's icons.
+- **Continuous corners** (`Squircle`, `SquircleDrawable`): Apple's smoothed corners as Figma
+  reproduces them, smoothing 0.6, so each curve eases out of its edges instead of meeting them
+  with a kink as a circular arc does. A capsule's ends stay circular.
+- **Concentric radii**: containers (cards, the bar, the sheets' top corners) are 28 dp
+  (`Ui.CARD_RADIUS_DP`); what sits inside one, inset by the 12 dp padding, is 28 − 12 = 16 dp
+  (`Ui.INNER_RADIUS_DP`): the media card's art and live video, the bar's icons, the settings
+  cards. Free-standing app icons (the drawer, the media card's pill) use Apple's icon ratio,
+  22.37% of their size (`Ui.ICON_CORNER`).
+- **Glass**: the media card and the bar are a 62% deep navy tint with a faint light edge
+  (`Ui.glass`); the media card takes 30% of its color from the average of the art or video
+  thumbnail it shows (`Ui.tintedGlass`).
+- **Surfaces in cards**: Maps' card and the live video's card sit over separate surfaces, so their
+  corners are masks (`MapCornerMask`) sized to the curve's reach (1.6 × the radius) that copy the
+  moving background's pixels there through the squircle, antialiased, and for the video, the
+  card's glass over them. (The masks' glass is within a few levels of the card's own.)
+
+The dock bar is 72 dp tall (a 48 dp icon and the padding above and below): pins on the left,
+each cut to the inner radius, and the clock and date on the right. It has no Apps or Settings
+button: a short grab handle at its top center (a tap opens the drawer) and a swipe up anywhere
+on the bar open the app drawer, a sheet that rises from it, and Settings is the button at the
+right of the drawer's search field. The pins keep to the bar's left half, clear of the handle:
+six on the PX6.
+
+The media card is a centered player: 112 dp art (the music app's icon on a faint tile when there
+is none), a one-line title and the artist, a progress line (`MediaProgress`, moved along once a
+second while a track plays and hidden when the session gives no length), skip buttons around a
+round white play button, and a pill with the music app's icon and name that opens it. A paused
+video's card steps aside while another app plays, so the card shows one thing at a time; with a
+video card at its top the art and line make way for it. It fits the PX6's 372 dp card. The
+settings preview (`LayoutPreview`) draws the same layout. Maps itself turns dark with its own
+setting (Settings > Theme > Always in dark theme), which Maps keeps; Wend does not change it.
 
 ## Moving background
 
@@ -214,9 +236,8 @@ Evidence (git-ignored): `build/evidence/app-catalog/` and `build/evidence/drawer
 
 ## Configurable dock
 
-The dock is `Dock`, a glass bar along the bottom of the screen: the pinned apps and the
-fixed Apps button on the left, then the fixed Settings button and the clock and date on
-the right. Pins are a `DockPins` value: an ordered list of distinct, valid
+The dock is `Dock`, a glass bar along the bottom of the screen: the pinned apps on the left
+and the clock and date on the right; a swipe up or its grab handle opens the drawer. Pins are a `DockPins` value: an ordered list of distinct, valid
 package names (two or more dot-separated segments, each starting with a letter).
 
 - Default: `BuildConfig.MAPS_PACKAGE`, then `com.spotify.music`.
@@ -224,10 +245,10 @@ package names (two or more dot-separated segments, each starting with a letter).
   A missing key means the defaults; an empty string is a dock the user emptied.
   Invalid names, repeats and pins past the capacity are dropped and logged; a value
   of the wrong type is logged and reads as the defaults.
-- Capacity: `DockLayout.pinCapacity` takes the display's longer side in dp. The
-  screen's margins (12 each), the bar's padding (8 each), the clock and date (96), Apps
-  and Settings (56 each: a 48 dp target plus an 8 dp gap) leave 605 of 853 dp, so ten
-  56 dp slots fit on the PX6.
+- Capacity: `DockLayout.pinCapacity` takes the display's longer side in dp. Inside the
+  screen's margins and the bar's padding (12 each) the bar has 805 of 853 dp; the pins keep
+  to its left half, clear of the 48 dp handle and a 12 dp gap, so six 48 dp icons with 12 dp
+  between them fit on the PX6.
 - Icons come from `AppCatalog.pinnedApp`, so the dock follows installs, removals and
   pin changes live. A pin whose app is not installed (or not in the main profile) is
   skipped in the dock but stays stored, and comes back in place when the app is

@@ -234,6 +234,27 @@ final class EmbeddedVideo extends FrameLayout {
      *
      * @return the card's screen area the video left, or null to keep today's behavior
      */
+    private final java.util.List<View> corners = new java.util.ArrayList<>();
+
+    /**
+     * Rounds the card's corners, concentric with the card it sits in, over the live video's own
+     * surface: each corner shows the background under {@code glass}, the card's color.
+     */
+    void roundCorners(MovingBackground background, java.util.function.IntSupplier glass) {
+        for (View corner : corners) removeView(corner);
+        corners.clear();
+        float radius = Ui.dp(getContext(), Ui.INNER_RADIUS_DP);
+        int size = MapCornerMask.size(radius);
+        for (MapCornerMask.Corner corner : MapCornerMask.Corner.values()) {
+            View mask = new MapCornerMask(getContext(), corner, null, background, radius, glass);
+            addView(mask, new LayoutParams(size, size, corner.gravity));
+            corners.add(mask);
+        }
+    }
+
+    /** The card's glass changed color: its corners repaint. */
+    void invalidateCorners() { for (View corner : corners) corner.invalidate(); }
+
     Rect floatAboveMaps(FloatingPlacement.Corner corner, LiveSurfaceWindow.Listener listener) {
         if (window.active() || state != State.SHOWN || playerSurface == null || previousBounds == null
                 || presentation != VideoCardState.PLAYING || !hostActive) return null;

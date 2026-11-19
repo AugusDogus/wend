@@ -59,7 +59,8 @@ final class BottomSheet {
     // A warm capture takes under 10 ms. Never hold the sheet back for a slow one.
     private static final long CAPTURE_DEADLINE_MS = 64;
     private static final int TOP_GAP_DP = 24;
-    private static final int CORNER_DP = 16;
+    /** The home screen's container radius; the shape is continuous, its clip the nearest round rectangle. */
+    private static final int CORNER_DP = Ui.CARD_RADIUS_DP;
     private static final int HANDLE_ZONE_DP = 20;
     private static final int SCRIM = 0x66000000;
 
@@ -120,7 +121,7 @@ final class BottomSheet {
             @Override public void onDrag(float distance) { setOffset(drag.follow(dragOrigin + distance)); }
             @Override public void onDragEnd(float velocity) { finishDrag(velocity); }
         });
-        glass = new SheetGlass(metrics.widthPixels, metrics.heightPixels, density);
+        glass = new SheetGlass(metrics.widthPixels, metrics.heightPixels, density, Ui.dp(activity, CORNER_DP));
         panel.setBackground(glass);
         int corner = Ui.dp(activity, CORNER_DP);
         panel.setOutlineProvider(new ViewOutlineProvider() {
