@@ -171,6 +171,7 @@ final class PanelStyle implements Application.ActivityLifecycleCallbacks {
             styleSearch(root, space, density);
             styleNavigation(root, space, density);
             styleRoundButtons(root, space, density);
+            styleGuidanceLayout(root, density);
             // The map buttons (layers, compass, directions, location) go: the card is the map alone.
             hide(root, "map_controls_container");
             hide(root, "on_map_secondary_action_button_container");
@@ -327,8 +328,9 @@ final class PanelStyle implements Application.ActivityLifecycleCallbacks {
         int[] at = new int[2], origin = new int[2];
         box.getLocationInWindow(at);
         root.getLocationInWindow(origin);
-        float x = Math.round(space - (at[0] - origin[0] - box.getTranslationX()));
-        pinnedRight = space + box.getWidth();
+        float left = layoutMode() == GuidanceLayout.Mode.COLUMN ? guidanceLayout.columnRight() + space : space;
+        float x = Math.round(left - (at[0] - origin[0] - box.getTranslationX()));
+        pinnedRight = left + box.getWidth();
         anchor(box, WindowMotion.BOTTOM);
         remember(box);
         if (box.getTranslationX() != x) box.setTranslationX(x);
@@ -394,6 +396,108 @@ final class PanelStyle implements Application.ActivityLifecycleCallbacks {
     private static int topInset(View root) {
         android.view.WindowInsets insets = root.getRootWindowInsets();
         return insets == null ? 0 : insets.getSystemWindowInsetTop();
+    }
+
+    /** PROTOTYPE: guidance redrawn to leave more map ({@link GuidanceLayout}); null until guiding. */
+    private GuidanceLayout guidanceLayout;
+    private final java.util.List<View> tripButtons = new java.util.ArrayList<>();
+    private View tripTimes;
+    /** Maps' views made see-through for {@link #guidanceLayout}, to put back. */
+    private final java.util.Set<View> faded = java.util.Collections.newSetFromMap(new WeakHashMap<>());
+
+    private GuidanceLayout.Mode layoutMode() {
+        return guidanceLayout == null || !GuidanceState.guiding ? GuidanceLayout.Mode.STOCK : guidanceLayout.current();
+    }
+
+    /** {@code y} in {@code view} as a y in {@code root}; NaN stays NaN. */
+    private static float inRoot(View root, View view, float y) {
+        if (Float.isNaN(y) || view == null) return Float.NaN;
+        int[] at = new int[2], origin = new int[2];
+        view.getLocationInWindow(at);
+        root.getLocationInWindow(origin);
+        return at[1] - origin[1] + y;
+    }
+
+    private void styleGuidanceLayout(View root, float density) {
+        GuidanceLayout.Mode mode = GuidanceState.guiding ? GuidanceLayout.mode() : GuidanceLayout.Mode.STOCK;
+        if (guidanceLayout == null) {
+            if (mode == GuidanceLayout.Mode.STOCK) return;
+            ViewGroup content = root.findViewById(android.R.id.content);
+            if (content == null) return;
+            guidanceLayout = new GuidanceLayout(root.getContext(), density);
+            content.addView(guidanceLayout, menu == null ? content.getChildCount() : content.indexOfChild(menu),
+                    new ViewGroup.LayoutParams(-1, -1));
+            return;
+        }
+        View card = seen.turnCard;
+        View slider = find(root, "custom_slider_container");
+        View sheet = slider == null ? null : firstGlass(slider);
+        for (View view : new java.util.ArrayList<>(faded)) {
+            if (mode == GuidanceLayout.Mode.STOCK || (view != card && view != sheet)) {
+                view.setAlpha(1);
+                faded.remove(view);
+            }
+        }
+        View frame = find(root, "map_frame");
+        if (mode == GuidanceLayout.Mode.STOCK) {
+            guidanceLayout.update(mode, new GuidanceLayout.Parts());
+            shiftMap(frame, 0);
+            return;
+        }
+        for (View view : new View[]{card, sheet}) {
+            if (view == null) continue;
+            if (view.getAlpha() != 0) view.setAlpha(0);
+            faded.add(view);
+        }
+        GuidanceLayout.Parts parts = new GuidanceLayout.Parts();
+        parts.turnCard = card;
+        parts.sheet = sheet;
+        parts.maneuver = GuidanceLayout.drawn(card, id(root, "maneuver_image"));
+        parts.lanes = GuidanceLayout.drawn(card, id(root, "lane_guidance_list"));
+        View top = GuidanceLayout.drawn(card, id(root, "top_cue_text")), bottom = GuidanceLayout.drawn(card, id(root, "bottom_cue_text"));
+        StringBuilder cue = new StringBuilder();
+        if (top instanceof android.widget.TextView) cue.append(((android.widget.TextView) top).getText());
+        if (bottom instanceof android.widget.TextView) cue.append(cue.length() > 0 ? " " : "").append(((android.widget.TextView) bottom).getText());
+        parts.cue = cue;
+        View distance = GuidanceLayout.drawn(card, id(root, "distance_text"));
+        parts.distance = distance instanceof android.widget.TextView ? ((android.widget.TextView) distance).getText() : null;
+        View left = null, right = null;
+        int leftX = Integer.MAX_VALUE, rightX = Integer.MIN_VALUE;
+        int[] at = new int[2];
+        for (View button : tripButtons) {
+            if (!button.isAttachedToWindow()) continue;
+            button.getLocationInWindow(at);
+            if (at[0] < leftX) { left = button; leftX = at[0]; }
+            if (at[0] > rightX) { right = button; rightX = at[0]; }
+        }
+        parts.close = left;
+        parts.routes = right != left ? right : null;
+        if (tripTimes != null && tripTimes.isAttachedToWindow()) {
+            java.util.List<android.widget.TextView> texts = GuidanceLayout.texts(tripTimes);
+            if (!texts.isEmpty()) {
+                // The time left is Maps' largest line here; the rest is the distance and arrival.
+                android.widget.TextView time = texts.get(0);
+                for (android.widget.TextView text : texts) if (text.getTextSize() > time.getTextSize()) time = text;
+                parts.time = time.getText();
+                parts.timeColor = time.getCurrentTextColor();
+                StringBuilder rest = new StringBuilder();
+                for (android.widget.TextView text : texts) {
+                    if (text != time) rest.append(rest.length() > 0 ? "  ·  " : "").append(text.getText());
+                }
+                parts.trip = rest;
+            }
+        }
+        guidanceLayout.update(mode, parts);
+        guidanceLayout.invalidate();
+        // In the column, the map's surface moves right by half the column, so the car Maps centers
+        // sits in the middle of the map beside it; what it leaves bare is under the column.
+        float column = guidanceLayout.columnRight();
+        shiftMap(frame, Float.isNaN(column) ? 0 : Math.round(column / 2));
+    }
+
+    private void shiftMap(View frame, float x) {
+        View surface = frame instanceof ViewGroup && ((ViewGroup) frame).getChildCount() > 0 ? ((ViewGroup) frame).getChildAt(0) : null;
+        if (surface != null && surface.getTranslationX() != x) surface.setTranslationX(x);
     }
 
     /** Whether {@code view} is {@code group} or inside it. */
@@ -482,7 +586,10 @@ final class PanelStyle implements Application.ActivityLifecycleCallbacks {
     private void styleRoundButtons(View root, int space, float density) {
         View compass = find(root, "base_compass_button");
         if (compass != null && compass.isShown()) {
-            round(root, compass, space, Math.round(BUTTON_DP * density), density, turnCardBottom(root, seen.turnCard));
+            float under = turnCardBottom(root, seen.turnCard);
+            if (layoutMode() == GuidanceLayout.Mode.COMPACT) under = inRoot(root, guidanceLayout, guidanceLayout.topBottom());
+            else if (layoutMode() == GuidanceLayout.Mode.COLUMN) under = topInset(root);
+            round(root, compass, space, Math.round(BUTTON_DP * density), density, under);
         }
         styleMenu(root, space, density);
         hide(root, "nav_search_fab_button");
@@ -617,6 +724,7 @@ final class PanelStyle implements Application.ActivityLifecycleCallbacks {
         hide(root, "navigation_microphone");
         View sheet = find(root, "custom_slider_container");
         float sheetTop = sheet == null || !GuidanceState.guiding ? Float.NaN : sheetTop(root);
+        if (!Float.isNaN(sheetTop) && layoutMode() == GuidanceLayout.Mode.COLUMN) sheetTop = root.getHeight();
         if (Float.isNaN(sheetTop) && GuidanceState.guiding && menu != null && (menu.wantsReport() || heldFooter != null)) {
             // Maps hides the trip sheet under its report sheet: the menu stays where it was.
             styleReport(root);
@@ -837,6 +945,8 @@ final class PanelStyle implements Application.ActivityLifecycleCallbacks {
      * nothing placed above it moves.
      */
     private float sheetTop(View root) {
+        if (layoutMode() == GuidanceLayout.Mode.COMPACT) return inRoot(root, guidanceLayout, guidanceLayout.bottomTop());
+        if (layoutMode() == GuidanceLayout.Mode.COLUMN) return root.getHeight();
         View sheet = find(root, "custom_slider_container");
         float live = sheet == null ? Float.NaN : glassTop(root, sheet);
         boolean reporting = menu != null && (menu.wantsReport() || heldFooter != null);
@@ -1052,6 +1162,7 @@ final class PanelStyle implements Application.ActivityLifecycleCallbacks {
      * button, their outer edges already 12 dp in).
      */
     private void fillRoundButtons(View root, View sheet, float density) {
+        tripButtons.clear();
         int largest = Math.round(64 * density);
         java.util.ArrayDeque<View> queue = new java.util.ArrayDeque<>();
         queue.add(sheet);
@@ -1064,6 +1175,7 @@ final class PanelStyle implements Application.ActivityLifecycleCallbacks {
                 paint(view, new Round(side, density, ON_GLASS, 0));
                 centerTripBar(root, view, density);
             }
+            if (side > 0 && side <= largest && side == view.getHeight() && view.getBackground() instanceof Round) tripButtons.add(view);
             if (view instanceof ViewGroup) {
                 ViewGroup group = (ViewGroup) view;
                 for (int i = 0; i < group.getChildCount(); i++) queue.add(group.getChildAt(i));
@@ -1100,6 +1212,7 @@ final class PanelStyle implements Application.ActivityLifecycleCallbacks {
             remember(child);
             child.setTranslationY(shift);
         }
+        if (times != null) tripTimes = times;
         if (handle == null || times == null) return;
         float below = handle.getBottom();
         float[] ink = ink(bar, times);
