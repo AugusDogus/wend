@@ -152,9 +152,16 @@ final class GuidanceLayout extends View {
             x += icon + 12 * density;
             float lanesWidth = drawLanes(canvas, topRect.right - 12 * density, cy, 32 * density, true);
             float room = topRect.right - 12 * density - lanesWidth - (lanesWidth > 0 ? 12 * density : 0) - x;
-            String line = (distance == null ? "" : distance + "  ") + (parts.cue == null ? "" : parts.cue);
-            CharSequence fit = TextUtils.ellipsize(line, body, room, TextUtils.TruncateAt.END);
-            canvas.drawText(fit, 0, fit.length(), x, cy - (body.descent() + body.ascent()) / 2, body);
+            // Spanned, so Maps' road shields and exit numbers draw as Maps draws them.
+            android.text.SpannableStringBuilder line = new android.text.SpannableStringBuilder();
+            if (distance != null) line.append(distance).append("  ");
+            if (parts.cue != null) line.append(parts.cue);
+            StaticLayout one = StaticLayout.Builder.obtain(line, 0, line.length(), body, Math.max(1, Math.round(room)))
+                    .setMaxLines(1).setEllipsize(TextUtils.TruncateAt.END).setIncludePad(false).build();
+            canvas.save();
+            canvas.translate(x, cy - one.getHeight() / 2f);
+            one.draw(canvas);
+            canvas.restore();
         } else {
             float pad = 20 * density, icon = 64 * density, x = topRect.left + pad, y = topRect.top + pad;
             drawScaled(canvas, parts.maneuver, x, y, icon, icon);

@@ -456,7 +456,8 @@ final class PanelStyle implements Application.ActivityLifecycleCallbacks {
         parts.maneuver = GuidanceLayout.drawn(card, id(root, "maneuver_image"));
         parts.lanes = GuidanceLayout.drawn(card, id(root, "lane_guidance_list"));
         View top = GuidanceLayout.drawn(card, id(root, "top_cue_text")), bottom = GuidanceLayout.drawn(card, id(root, "bottom_cue_text"));
-        StringBuilder cue = new StringBuilder();
+        // Spanned, as Maps draws road shields and exit numbers into its text as spans.
+        android.text.SpannableStringBuilder cue = new android.text.SpannableStringBuilder();
         if (top instanceof android.widget.TextView) cue.append(((android.widget.TextView) top).getText());
         if (bottom instanceof android.widget.TextView) cue.append(cue.length() > 0 ? " " : "").append(((android.widget.TextView) bottom).getText());
         parts.cue = cue;
