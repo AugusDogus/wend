@@ -273,6 +273,7 @@ final class PanelStyle implements Application.ActivityLifecycleCallbacks {
             }
             glassWide(turnCard, density, INNER_RADIUS_DP * density, INNER_RADIUS_DP * density);
             anchor(turnCard, WindowMotion.TOP);
+            checkGlass(turnCard);
         }
         // The trip sheet's background is drawn by the slider around it.
         if (slider != null && slider.getTranslationY() == 0) glassWide(slider, density, CARD_RADIUS_DP * density, 0);
@@ -500,6 +501,55 @@ final class PanelStyle implements Application.ActivityLifecycleCallbacks {
         if (surface != null && surface.getTranslationX() != x) surface.setTranslationX(x);
     }
 
+    /** When the turn card was last found shown without glass, and logged (once a minute at most). */
+    private long bareLogged;
+
+    /**
+     * Logs the turn card's views when it shows without Wend's glass behind it, as seen once on the
+     * head unit (an exit card with a shield and three lines, over bare map), so the cause can be
+     * read from the unit's log: each view's class, id, size, whether it shows, and its background.
+     */
+    private void checkGlass(View card) {
+        if (!card.isShown() || card.getHeight() == 0) return;
+        java.util.ArrayDeque<View> queue = new java.util.ArrayDeque<>();
+        queue.add(card);
+        while (!queue.isEmpty()) {
+            View view = queue.poll();
+            if (!view.isShown()) continue;
+            if (view.getBackground() instanceof Glass && view.getHeight() > card.getHeight() / 3) return;
+            if (view instanceof ViewGroup) {
+                ViewGroup group = (ViewGroup) view;
+                for (int i = 0; i < group.getChildCount(); i++) queue.add(group.getChildAt(i));
+            }
+        }
+        long now = android.os.SystemClock.uptimeMillis();
+        if (bareLogged != 0 && now - bareLogged < 60_000) return;
+        bareLogged = now;
+        StringBuilder tree = new StringBuilder("The turn card shows without glass; its views:");
+        describe(card, 0, tree);
+        Log.w(MapsBridge.TAG, tree.toString());
+    }
+
+    private void describe(View view, int depth, StringBuilder out) {
+        String id;
+        try { id = view.getId() == View.NO_ID ? "" : view.getResources().getResourceEntryName(view.getId()); }
+        catch (RuntimeException unnamed) { id = "?"; }
+        Drawable background = view.getBackground();
+        out.append('\n');
+        for (int i = 0; i < Math.min(depth, 20); i++) out.append("  ");
+        out.append(view.getClass().getName()).append('#').append(id)
+                .append(' ').append(view.getWidth()).append('x').append(view.getHeight())
+                .append(" vis=").append(view.getVisibility()).append(" shown=").append(view.isShown()).append(" a=").append(view.getAlpha())
+                .append(" bg=").append(background == null ? "-" : background.getClass().getName())
+                .append(painted.containsKey(view) ? " held" : "")
+                .append(asked.containsKey(view) ? " asked=" + asked.get(view) : "")
+                .append(styled.containsKey(view) ? " before=" + styled.get(view).background : "");
+        if (view instanceof ViewGroup) {
+            ViewGroup group = (ViewGroup) view;
+            for (int i = 0; i < group.getChildCount(); i++) describe(group.getChildAt(i), depth + 1, out);
+        }
+    }
+
     /** Whether {@code view} is {@code group} or inside it. */
     private static boolean contains(View group, View view) {
         for (View at = view; at != null; at = at.getParent() instanceof View ? (View) at.getParent() : null) {
@@ -543,7 +593,13 @@ final class PanelStyle implements Application.ActivityLifecycleCallbacks {
         queue.add(group);
         while (!queue.isEmpty()) {
             View view = queue.poll();
+            // A hidden view keeps the size it last had: the glass must not go to one (as to the
+            // turn card's hidden status strip), leaving the card shown beside it bare.
+            if (view.getVisibility() != View.VISIBLE) continue;
             Drawable background = view.getBackground();
+            // A fill this cleared earlier, as for a page then behind another, still counts as one.
+            boolean cleared = background == null && painted.containsKey(view) && painted.get(view) == null;
+            if (cleared) background = cleared(view);
             boolean filled = background instanceof android.graphics.drawable.ColorDrawable;
             int color = filled ? ((android.graphics.drawable.ColorDrawable) background).getColor() : 0;
             if (view.getWidth() < wide && !(filled && surfaceColor != null && color == surfaceColor)) continue;
@@ -572,9 +628,24 @@ final class PanelStyle implements Application.ActivityLifecycleCallbacks {
             }
             if (view instanceof ViewGroup) {
                 ViewGroup parent = (ViewGroup) view;
+                if (parent.getParent() instanceof View
+                        && "androidx.viewpager2.widget.ViewPager2".equals(((View) parent.getParent()).getClass().getName())) {
+                    // A pager's pages (Maps' turn card keeps the next step's beside the current
+                    // one): each is a surface of its own, or one page's glass leaves the others bare.
+                    for (int i = 0; i < parent.getChildCount(); i++) themeWide(parent.getChildAt(i), density, top, bottom, surface);
+                    continue;
+                }
                 for (int i = 0; i < parent.getChildCount(); i++) queue.add(parent.getChildAt(i));
             }
         }
+    }
+
+    /** The fill {@code view} had before this cleared it, or null. */
+    private Drawable cleared(View view) {
+        Drawable asked = PanelStyle.asked.get(view);
+        if (asked != null) return asked;
+        Before before = styled.get(view);
+        return before == null ? null : before.background;
     }
 
     /**
