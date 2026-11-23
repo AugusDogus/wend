@@ -92,7 +92,45 @@ final class PanelStyle implements Application.ActivityLifecycleCallbacks {
      */
     private static final Map<View, Drawable> painted = new WeakHashMap<>(), asked = new WeakHashMap<>();
 
+    /**
+     * PROTOTYPE: the part of the map Wend's glass leaves clear while guiding, in the map's own
+     * pixels, or null to leave Maps' own. Maps places the car in what its UI leaves clear
+     * ({@code MainLayout}'s visible-map rectangle); this narrows that to what Wend leaves clear.
+     */
+    static volatile Rect clearArea;
+
+    /** Hooks Maps' visible-map rectangle: the one method of its main layout taking (int, boolean) and returning a Rect. */
+    private static void hookClearArea(ClassLoader classes) {
+        try {
+            Class<?> layout = classes.loadClass("com.google.android.apps.gmm.base.layout.MainLayout");
+            java.lang.reflect.Method found = null;
+            for (java.lang.reflect.Method method : layout.getDeclaredMethods()) {
+                Class<?>[] types = method.getParameterTypes();
+                if (method.getReturnType() == Rect.class && types.length == 2 && types[0] == int.class && types[1] == boolean.class) {
+                    if (found != null) throw new NoSuchMethodException("Maps' main layout has two visible-map rectangles");
+                    found = method;
+                }
+            }
+            if (found == null) throw new NoSuchMethodException("Maps' main layout has no visible-map rectangle");
+            de.robv.android.xposed.XposedBridge.hookMethod(found, new de.robv.android.xposed.XC_MethodHook() {
+                @Override protected void afterHookedMethod(MethodHookParam param) {
+                    Rect clear = clearArea, maps = (Rect) param.getResult();
+                    if (clear == null || maps == null) return;
+                    maps.left = Math.max(maps.left, clear.left);
+                    maps.right = Math.min(maps.right, clear.right);
+                    // Maps' own (see-through) card and sheet no longer count: Wend's do.
+                    maps.top = clear.top;
+                    maps.bottom = Math.max(clear.top, clear.bottom);
+                }
+            });
+            Log.i(MapsBridge.TAG, "Maps places its car clear of Wend's glass (" + found.getName() + ")");
+        } catch (ReflectiveOperationException | RuntimeException | LinkageError error) {
+            Log.w(MapsBridge.TAG, "Maps places its car by its own UI only; Wend's glass can cover it", error);
+        }
+    }
+
     static void install(Application maps) {
+        hookClearArea(maps.getClassLoader());
         de.robv.android.xposed.XposedHelpers.findAndHookMethod(View.class, "setVisibility", int.class,
                 new de.robv.android.xposed.XC_MethodHook() {
                     @Override protected void beforeHookedMethod(MethodHookParam param) {
@@ -397,15 +435,7 @@ final class PanelStyle implements Application.ActivityLifecycleCallbacks {
      * PROTOTYPE: how much of the card's bottom Wend covers with its own glass (as a dock over the
      * map), so what sits on the map's bottom edge stays above it; {@code debug.wend.maps.bottom}, in dp.
      */
-    private static int bottomInset(View root) {
-        try {
-            String value = (String) Class.forName("android.os.SystemProperties").getMethod("get", String.class, String.class)
-                    .invoke(null, "debug.wend.maps.bottom", "0");
-            return Math.round(Integer.parseInt(value) * root.getResources().getDisplayMetrics().density);
-        } catch (ReflectiveOperationException | RuntimeException none) {
-            return 0;
-        }
-    }
+    private static int bottomInset(View root) { return inset(root, "debug.wend.maps.bottom"); }
 
     /** The status bar's height over Maps, fullscreen; none in the card. */
     private static int topInset(View root) {
@@ -457,6 +487,7 @@ final class PanelStyle implements Application.ActivityLifecycleCallbacks {
         if (mode == GuidanceLayout.Mode.STOCK) {
             guidanceLayout.update(mode, new GuidanceLayout.Parts());
             shiftMap(frame, 0);
+            setClearArea(root, null);
             return;
         }
         for (View view : new View[]{card, sheet}) {
@@ -505,10 +536,40 @@ final class PanelStyle implements Application.ActivityLifecycleCallbacks {
         }
         guidanceLayout.update(mode, parts);
         guidanceLayout.invalidate();
-        // In the column, the map's surface moves right by half the column, so the car Maps centers
-        // sits in the middle of the map beside it; what it leaves bare is under the column.
-        float column = guidanceLayout.columnRight();
-        shiftMap(frame, Float.isNaN(column) ? 0 : Math.round(column / 2));
+        shiftMap(frame, 0);
+        // What Wend's glass leaves clear, in the map's pixels: Maps puts the car there.
+        float gap = SPACE_DP * density, column = guidanceLayout.columnRight();
+        float clearTop = inRoot(root, guidanceLayout, guidanceLayout.topBottom());
+        float clearBottom = mode == GuidanceLayout.Mode.COMPACT ? inRoot(root, guidanceLayout, guidanceLayout.bottomTop())
+                : root.getHeight() - bottomInset(root);
+        Rect clear = new Rect(Float.isNaN(column) ? 0 : Math.round(column), Float.isNaN(clearTop) ? topInset(root) + inset(root, "debug.wend.maps.top")
+                : Math.round(clearTop + gap), root.getWidth(), Math.round(clearBottom - gap));
+        if (frame != null) {
+            int[] frameAt = new int[2], rootAt = new int[2];
+            frame.getLocationInWindow(frameAt);
+            root.getLocationInWindow(rootAt);
+            clear.offset(rootAt[0] - frameAt[0], rootAt[1] - frameAt[1]);
+        }
+        setClearArea(root, clear);
+    }
+
+    private void setClearArea(View root, Rect clear) {
+        if (clear == null ? clearArea == null : clear.equals(clearArea)) return;
+        clearArea = clear;
+        // Maps works out where its car goes as it lays out.
+        View layout = find(root, "mainmap_container");
+        if (layout != null) layout.requestLayout();
+    }
+
+    /** PROTOTYPE: an inset of the card Wend covers, from the system property {@code name}, in dp, as pixels. */
+    private static int inset(View root, String name) {
+        try {
+            String value = (String) Class.forName("android.os.SystemProperties").getMethod("get", String.class, String.class)
+                    .invoke(null, name, "0");
+            return Math.round(Integer.parseInt(value.isEmpty() ? "0" : value) * root.getResources().getDisplayMetrics().density);
+        } catch (ReflectiveOperationException | RuntimeException none) {
+            return 0;
+        }
     }
 
     private void shiftMap(View frame, float x) {
