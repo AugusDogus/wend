@@ -116,9 +116,10 @@ final class PanelStyle implements Application.ActivityLifecycleCallbacks {
                 @Override protected void afterHookedMethod(MethodHookParam param) {
                     Rect clear = clearArea, maps = (Rect) param.getResult();
                     if (clear == null || maps == null) return;
-                    maps.left = Math.max(maps.left, clear.left);
-                    maps.right = Math.min(maps.right, clear.right);
-                    // Maps' own (see-through) card and sheet no longer count: Wend's do.
+                    // Maps' own (see-through) cards and sheet no longer count, on any side (in a
+                    // wide window Maps keeps a column at its left for them): Wend's glass does.
+                    maps.left = clear.left;
+                    maps.right = Math.max(clear.left, clear.right);
                     maps.top = clear.top;
                     maps.bottom = Math.max(clear.top, clear.bottom);
                 }
@@ -556,6 +557,7 @@ final class PanelStyle implements Application.ActivityLifecycleCallbacks {
     private void setClearArea(View root, Rect clear) {
         if (clear == null ? clearArea == null : clear.equals(clearArea)) return;
         clearArea = clear;
+        Log.i("wend-probe", "clear area now " + clear);
         // Maps works out where its car goes as it lays out.
         View layout = find(root, "mainmap_container");
         if (layout != null) layout.requestLayout();
