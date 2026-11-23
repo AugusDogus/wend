@@ -47,6 +47,13 @@ final class Dock extends FrameLayout implements AppCatalog.Listener {
     private final AppCatalog catalog;
     private final Actions actions;
     private final LinearLayout slots;
+    /** PROTOTYPE: the bar's shape: along the bottom, a rail down the side, or short (no Settings). */
+    enum Shape { BAR, RAIL, SHORT, PINS }
+    private Shape shape = Shape.BAR;
+    private LinearLayout row, time;
+    private FrameLayout start, end;
+    private TextClock date;
+    private float timeShift;
     private final Map<String, ImageButton> buttons = new HashMap<>();
     private final int slop;
     private DockPins pins;
@@ -65,14 +72,14 @@ final class Dock extends FrameLayout implements AppCatalog.Listener {
         slop = ViewConfiguration.get(context).getScaledTouchSlop();
         setBackground(Ui.glass(context));
         int space = Ui.dp(context, Ui.SPACE_DP), side = Ui.dp(context, DockLayout.SIDE_DP);
-        LinearLayout row = new LinearLayout(context);
+        row = new LinearLayout(context);
         row.setOrientation(LinearLayout.HORIZONTAL);
         row.setGravity(Gravity.CENTER_VERTICAL);
         // The time centered over the date, one block at the start of an end as wide as the Settings
         // end, so the pins stay centered. Tabular figures keep its center still as the minutes change;
         // the lines are spaced by baseline, not by their fonts' padding.
-        FrameLayout start = new FrameLayout(context);
-        LinearLayout time = new LinearLayout(context);
+        start = new FrameLayout(context);
+        time = new LinearLayout(context);
         time.setOrientation(LinearLayout.VERTICAL);
         time.setGravity(Gravity.CENTER_HORIZONTAL);
         TextClock clock = new TextClock(context);
@@ -86,7 +93,7 @@ final class Dock extends FrameLayout implements AppCatalog.Listener {
         clock.setIncludeFontPadding(false);
         clock.setLastBaselineToBottomHeight(0);
         time.addView(clock, new LinearLayout.LayoutParams(-2, -2));
-        TextClock date = new TextClock(context);
+        date = new TextClock(context);
         date.setFormat12Hour("EEE, MMM d");
         date.setFormat24Hour("EEE d MMM");
         date.setTextColor(Ui.MUTED);
@@ -104,7 +111,8 @@ final class Dock extends FrameLayout implements AppCatalog.Listener {
         clock.getPaint().getTextBounds("0", 0, 1, cap);
         float above = -clock.getPaint().getFontMetrics().ascent + cap.top;
         float below = date.getPaint().getFontMetrics().descent;
-        time.setTranslationY(-(above - below) / 2);
+        timeShift = -(above - below) / 2;
+        time.setTranslationY(timeShift);
         row.addView(start, new LinearLayout.LayoutParams(side, -1));
         row.addView(new View(context), new LinearLayout.LayoutParams(0, 1, 1));
         slots = new LinearLayout(context);
@@ -112,7 +120,7 @@ final class Dock extends FrameLayout implements AppCatalog.Listener {
         slots.setGravity(Gravity.CENTER_VERTICAL);
         row.addView(slots, new LinearLayout.LayoutParams(-2, -1));
         row.addView(new View(context), new LinearLayout.LayoutParams(0, 1, 1));
-        FrameLayout end = new FrameLayout(context);
+        end = new FrameLayout(context);
         int target = Ui.dp(context, DockLayout.BUTTON_DP);
         // A lone glyph in the bar's end: its 48 dp target on the padding line, so the glyph sits as far
         // from the end as from the top and bottom, and the press ripple's 16 dp corner is concentric
@@ -248,7 +256,43 @@ final class Dock extends FrameLayout implements AppCatalog.Listener {
     private LinearLayout.LayoutParams slot() {
         int size = Ui.dp(getContext(), DockLayout.BUTTON_DP);
         LinearLayout.LayoutParams layout = new LinearLayout.LayoutParams(size, size);
-        if (slots.getChildCount() > 0) layout.leftMargin = Ui.dp(getContext(), DockLayout.GAP_DP);
+        if (slots.getChildCount() > 0) {
+            if (shape == Shape.RAIL) layout.topMargin = Ui.dp(getContext(), DockLayout.GAP_DP);
+            else layout.leftMargin = Ui.dp(getContext(), DockLayout.GAP_DP);
+        }
         return layout;
+    }
+
+    /** PROTOTYPE: lays the bar out along the bottom, down the side, or short. */
+    void shape(Shape next) {
+        if (next == shape) return;
+        shape = next;
+        Context context = getContext();
+        int side = Ui.dp(context, DockLayout.SIDE_DP), target = Ui.dp(context, DockLayout.BUTTON_DP);
+        boolean rail = next == Shape.RAIL;
+        row.setOrientation(rail ? LinearLayout.VERTICAL : LinearLayout.HORIZONTAL);
+        row.setGravity(rail ? Gravity.CENTER_HORIZONTAL : Gravity.CENTER_VERTICAL);
+        slots.setOrientation(rail ? LinearLayout.VERTICAL : LinearLayout.HORIZONTAL);
+        slots.setGravity(rail ? Gravity.CENTER_HORIZONTAL : Gravity.CENTER_VERTICAL);
+        date.setFormat12Hour(rail ? "EEE d" : "EEE, MMM d");
+        time.setTranslationY(rail ? 0 : timeShift);
+        ((LayoutParams) time.getLayoutParams()).gravity = rail ? Gravity.CENTER_HORIZONTAL | Gravity.TOP
+                : Gravity.START | Gravity.CENTER_VERTICAL;
+        start.setLayoutParams(rail ? new LinearLayout.LayoutParams(-1, -2)
+                : next == Shape.SHORT ? new LinearLayout.LayoutParams(-2, -1) : new LinearLayout.LayoutParams(side, -1));
+        if (next == Shape.SHORT) ((LinearLayout.LayoutParams) start.getLayoutParams()).rightMargin = Ui.dp(context, Ui.SPACE_DP);
+        for (int i = 0; i < row.getChildCount(); i++) {
+            View child = row.getChildAt(i);
+            if (child == start || child == slots || child == end) continue;
+            child.setLayoutParams(rail ? new LinearLayout.LayoutParams(1, 0, 1) : new LinearLayout.LayoutParams(0, 1, 1));
+        }
+        slots.setLayoutParams(rail ? new LinearLayout.LayoutParams(-2, -2) : new LinearLayout.LayoutParams(-2, -1));
+        end.setVisibility(next == Shape.SHORT || next == Shape.PINS ? GONE : VISIBLE);
+        start.setVisibility(next == Shape.PINS ? GONE : VISIBLE);
+        end.setLayoutParams(rail ? new LinearLayout.LayoutParams(-1, target) : new LinearLayout.LayoutParams(side, -1));
+        ((LayoutParams) end.getChildAt(0).getLayoutParams()).gravity = rail ? Gravity.CENTER
+                : Gravity.END | Gravity.CENTER_VERTICAL;
+        render();
+        requestLayout();
     }
 }

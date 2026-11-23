@@ -78,6 +78,8 @@ public final class MainActivity extends Activity {
         LinearLayout.LayoutParams bar = new LinearLayout.LayoutParams(-1, Ui.dp(this, DockLayout.BAR_DP));
         bar.setMargins(margin, Ui.dp(this, Ui.CARD_GAP_DP), margin, margin);
         root.addView(dock, bar);
+        rootLayout = root;
+        dockBar = bar;
         maps = BuildConfig.WINDOWED_MAPS ? new WindowedMaps(this) : new EmbeddedMaps(this, settings::resumeGuidance);
         maps.showOver(background);
         media = new MediaPanel(this, settings::musicApp, this::openMusic, this::openVideo,
@@ -88,8 +90,9 @@ public final class MainActivity extends Activity {
         // panels never mirrors; each panel still lays out its own content for the locale.
         root.setLayoutDirection(View.LAYOUT_DIRECTION_LTR);
         for (View panel : new View[]{dock, maps, media}) panel.setLayoutDirection(View.LAYOUT_DIRECTION_LOCALE);
-        arrangePanels();
         screen.addView(root, new FrameLayout.LayoutParams(-1, -1));
+        arrangePanels();
+        content.postDelayed(checkVariant, 1000);
         setContentView(screen);
         // Build the sheets and their tiles when the launcher is idle, not on the first tap.
         Looper.myQueue().addIdleHandler(() -> {
@@ -188,7 +191,50 @@ public final class MainActivity extends Activity {
     }
     void videoOpened() { media.videoOpened(); }
 
+    /** PROTOTYPE: Home laid out another way ({@link HomeStage}), from {@code debug.wend.home}, checked each second. */
+    private HomeStage stage;
+    private LinearLayout rootLayout;
+    private LinearLayout.LayoutParams dockBar;
+    private final Runnable checkVariant = new Runnable() {
+        @Override public void run() {
+            HomeStage.Variant wanted = HomeStage.Variant.of(systemProperty("debug.wend.home"));
+            HomeStage.Variant now = stage == null || stage.getVisibility() != View.VISIBLE ? HomeStage.Variant.NONE : stage.variant();
+            if (wanted != now) {
+                android.util.Log.i("WendHome", "Home layout " + now + " -> " + wanted);
+                arrangePanels();
+            }
+            content.postDelayed(this, 1000);
+        }
+    };
+
+    private static String systemProperty(String name) {
+        try {
+            return (String) Class.forName("android.os.SystemProperties").getMethod("get", String.class, String.class).invoke(null, name, "");
+        } catch (ReflectiveOperationException | RuntimeException none) {
+            return "";
+        }
+    }
+
     private void arrangePanels() {
+        HomeStage.Variant variant = HomeStage.Variant.of(systemProperty("debug.wend.home"));
+        if (variant != HomeStage.Variant.NONE) {
+            content.removeAllViews();
+            if (dock.getParent() == rootLayout) rootLayout.removeView(dock);
+            if (stage == null) {
+                stage = new HomeStage(this, maps, media, dock);
+                ((FrameLayout) rootLayout.getParent()).addView(stage, new FrameLayout.LayoutParams(-1, -1));
+            }
+            rootLayout.setVisibility(View.GONE);
+            stage.setVisibility(View.VISIBLE);
+            stage.show(variant);
+            return;
+        }
+        if (stage != null) {
+            stage.release();
+            stage.setVisibility(View.GONE);
+            if (dock.getParent() == null) rootLayout.addView(dock, dockBar);
+            rootLayout.setVisibility(View.VISIBLE);
+        }
         content.removeAllViews();
         int percent = settings.mapWidth().percent;
         LinearLayout.LayoutParams mapLayout = new LinearLayout.LayoutParams(0, -1, percent);

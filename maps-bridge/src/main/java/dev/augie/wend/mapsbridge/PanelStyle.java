@@ -393,6 +393,20 @@ final class PanelStyle implements Application.ActivityLifecycleCallbacks {
         return null;
     }
 
+    /**
+     * PROTOTYPE: how much of the card's bottom Wend covers with its own glass (as a dock over the
+     * map), so what sits on the map's bottom edge stays above it; {@code debug.wend.maps.bottom}, in dp.
+     */
+    private static int bottomInset(View root) {
+        try {
+            String value = (String) Class.forName("android.os.SystemProperties").getMethod("get", String.class, String.class)
+                    .invoke(null, "debug.wend.maps.bottom", "0");
+            return Math.round(Integer.parseInt(value) * root.getResources().getDisplayMetrics().density);
+        } catch (ReflectiveOperationException | RuntimeException none) {
+            return 0;
+        }
+    }
+
     /** The status bar's height over Maps, fullscreen; none in the card. */
     private static int topInset(View root) {
         android.view.WindowInsets insets = root.getRootWindowInsets();
@@ -659,8 +673,9 @@ final class PanelStyle implements Application.ActivityLifecycleCallbacks {
         View compass = find(root, "base_compass_button");
         if (compass != null && compass.isShown()) {
             float under = turnCardBottom(root, seen.turnCard);
-            if (layoutMode() == GuidanceLayout.Mode.COMPACT) under = inRoot(root, guidanceLayout, guidanceLayout.topBottom());
-            else if (layoutMode() == GuidanceLayout.Mode.COLUMN) under = topInset(root);
+            if (layoutMode() == GuidanceLayout.Mode.COMPACT || layoutMode() == GuidanceLayout.Mode.TOP) {
+                under = inRoot(root, guidanceLayout, guidanceLayout.topBottom());
+            } else if (layoutMode() == GuidanceLayout.Mode.COLUMN || layoutMode() == GuidanceLayout.Mode.BARE) under = topInset(root);
             round(root, compass, space, Math.round(BUTTON_DP * density), density, under);
         }
         styleMenu(root, space, density);
@@ -1019,6 +1034,9 @@ final class PanelStyle implements Application.ActivityLifecycleCallbacks {
     private float sheetTop(View root) {
         if (layoutMode() == GuidanceLayout.Mode.COMPACT) return inRoot(root, guidanceLayout, guidanceLayout.bottomTop());
         if (layoutMode() == GuidanceLayout.Mode.COLUMN) return root.getHeight();
+        if (layoutMode() == GuidanceLayout.Mode.TOP || layoutMode() == GuidanceLayout.Mode.BARE) {
+            return root.getHeight() - bottomInset(root);
+        }
         View sheet = find(root, "custom_slider_container");
         float live = sheet == null ? Float.NaN : glassTop(root, sheet);
         boolean reporting = menu != null && (menu.wantsReport() || heldFooter != null);

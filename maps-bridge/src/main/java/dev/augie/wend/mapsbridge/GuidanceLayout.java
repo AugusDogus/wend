@@ -29,7 +29,11 @@ import android.widget.TextView;
  * Chosen by the system property {@code debug.wend.maps.layout} ({@code compact}, {@code column}).
  */
 final class GuidanceLayout extends View {
-    enum Mode { STOCK, COMPACT, COLUMN }
+    /**
+     * STOCK Maps' own; COMPACT a bar along the top and one along the bottom; COLUMN a sidebar;
+     * TOP the top bar alone (Wend shows the trip); BARE nothing (Wend shows all guidance).
+     */
+    enum Mode { STOCK, COMPACT, COLUMN, TOP, BARE }
 
     static Mode mode() {
         String value;
@@ -41,6 +45,8 @@ final class GuidanceLayout extends View {
         }
         if ("compact".equals(value)) return Mode.COMPACT;
         if ("column".equals(value)) return Mode.COLUMN;
+        if ("top".equals(value)) return Mode.TOP;
+        if ("bare".equals(value)) return Mode.BARE;
         return Mode.STOCK;
     }
 
@@ -91,7 +97,7 @@ final class GuidanceLayout extends View {
     float bottomTop() { return mode == Mode.STOCK ? Float.NaN : bottomRect.top; }
 
     /** The bottom of what this draws along the card's top (for the compass), or NaN. */
-    float topBottom() { return mode == Mode.COMPACT ? topRect.bottom : Float.NaN; }
+    float topBottom() { return mode == Mode.COMPACT || mode == Mode.TOP ? topRect.bottom : Float.NaN; }
 
     /** The right edge of the column, or NaN outside {@link Mode#COLUMN}. */
     float columnRight() { return mode == Mode.COLUMN ? panel.right : Float.NaN; }
@@ -107,10 +113,13 @@ final class GuidanceLayout extends View {
         bounds(parts.turnCard, hiddenCard);
         bounds(parts.sheet, hiddenSheet);
         float bar = 56 * density;
-        if (now == Mode.COMPACT) {
+        topRect.setEmpty();
+        bottomRect.setEmpty();
+        panel.setEmpty();
+        if (now == Mode.COMPACT || now == Mode.TOP) {
             topRect.set(space, space, w - space, space + bar);
-            bottomRect.set(space, h - space - bar, w - space, h - space);
-        } else {
+            if (now == Mode.COMPACT) bottomRect.set(space, h - space - bar, w - space, h - space);
+        } else if (now == Mode.COLUMN) {
             // A sidebar the card's full height, flush with its left edge: the turn at its top, the trip at its foot.
             float column = Math.round(w * .4f);
             float trip = 80 * density;
@@ -143,10 +152,12 @@ final class GuidanceLayout extends View {
         if (mode == Mode.STOCK) return;
         // The distance as Maps' card shows it, which leaves it out when it is not worth saying.
         CharSequence distance = parts.distance == null || parts.distance.length() == 0 ? null : parts.distance;
+        if (mode == Mode.BARE) return;
         // Along the top: the turn.
-        if (mode == Mode.COMPACT) glass(canvas, top, topRect);
+        boolean bar = mode == Mode.COMPACT || mode == Mode.TOP;
+        if (bar) glass(canvas, top, topRect);
         else glass(canvas, sidebar, panel);
-        if (mode == Mode.COMPACT) {
+        if (bar) {
             float icon = 40 * density, x = topRect.left + 10 * density, cy = topRect.centerY();
             drawScaled(canvas, parts.maneuver, x, cy - icon / 2, icon, icon);
             x += icon + 12 * density;
@@ -180,6 +191,7 @@ final class GuidanceLayout extends View {
             if (parts.lanes != null && parts.lanes.getWidth() > 0) drawLanes(canvas, x, y + 20 * density, 40 * density, false);
             canvas.drawRect(bottomRect.left + space, bottomRect.top, bottomRect.right - space, bottomRect.top + 1, divider);
         }
+        if (mode == Mode.TOP) return;
         // Along the bottom: the trip.
         if (mode == Mode.COMPACT) glass(canvas, bottom, bottomRect);
         drawButton(canvas, parts.close, closeRect);

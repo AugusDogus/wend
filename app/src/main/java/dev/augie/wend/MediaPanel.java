@@ -53,6 +53,19 @@ final class MediaPanel extends LinearLayout {
     private boolean started;
     private final MediaSessionSubscriptions subscriptions = new MediaSessionSubscriptions(handler, this::refresh);
     private final MediaSessionManager.OnActiveSessionsChangedListener sessionListener = this::select;
+    /** PROTOTYPE: what smaller players elsewhere on Home show, read after each render. */
+    private final List<Runnable> rendered = new ArrayList<>();
+    private boolean nowPlaying;
+    private Bitmap nowArt;
+
+    void onRendered(Runnable listener) { rendered.add(listener); listener.run(); }
+    CharSequence nowTitle() { return title.getText(); }
+    CharSequence nowArtist() { return artist.getText(); }
+    Bitmap nowArt() { return nowArt; }
+    boolean nowPlaying() { return nowPlaying; }
+    int nowGlass() { return glass; }
+    void togglePlay() { play.performClick(); }
+    void skip() { next.performClick(); }
 
     /** Uses the build's default music app; kept for tests and callers without a settings host. */
     MediaPanel(Activity context, Runnable openMusic, Runnable openVideo, Runnable videoPresentationEnded) {
@@ -367,6 +380,9 @@ final class MediaPanel extends LinearLayout {
             openApp.setCompoundDrawablesRelative(null, null, null, null);
         }
         play.setImageDrawable(new Ui.Symbol(playing ? Ui.Icon.PAUSE : Ui.Icon.PLAY, Ui.BACKGROUND));
+        nowPlaying = playing;
+        nowArt = showsVideo ? videoArt : bitmap;
+        for (Runnable listener : rendered) listener.run();
         long duration = metadata == null ? 0 : metadata.getLong(MediaMetadata.METADATA_KEY_DURATION);
         float played = youTube || videoState != VideoCardState.HIDDEN ? -1
                 : MediaProgress.played(playback, duration, android.os.SystemClock.elapsedRealtime());
