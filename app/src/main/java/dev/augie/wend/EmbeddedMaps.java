@@ -815,7 +815,12 @@ final class EmbeddedMaps extends MapPanel {
                 || takeover != null || transition.active() || (motion != null && motion.pending())) return;
         try {
             MapsTask.Task existing = tasks.find();
-            if (existing != null && existing.displayId == activityView.getVirtualDisplayId()) revealSurface();
+            if (existing != null && existing.displayId == activityView.getVirtualDisplayId()) {
+                // The display too: ActivityView sizes it only when Wend's window surface changes,
+                // so Maps would keep drawing at the panel's old size beside a dark strip.
+                if (displayLifecycle != null) displayLifecycle.resize(getWidth(), getHeight());
+                revealSurface();
+            }
         } catch (ReflectiveOperationException | RuntimeException error) {
             Log.e("WendMap", "Could not fit Maps to its resized panel (" + getWidth() + "x" + getHeight()
                     + "); part of the panel may stay black until Home shows Maps again", error);
