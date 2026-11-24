@@ -76,43 +76,14 @@ final class Dock extends FrameLayout implements AppCatalog.Listener {
         row.setOrientation(LinearLayout.HORIZONTAL);
         row.setGravity(Gravity.CENTER_VERTICAL);
         // The time centered over the date, one block at the start of an end as wide as the Settings
-        // end, so the pins stay centered. Tabular figures keep its center still as the minutes change;
-        // the lines are spaced by baseline, not by their fonts' padding.
+        // end, so the pins stay centered.
         start = new FrameLayout(context);
-        time = new LinearLayout(context);
-        time.setOrientation(LinearLayout.VERTICAL);
-        time.setGravity(Gravity.CENTER_HORIZONTAL);
-        TextClock clock = new TextClock(context);
-        clock.setFormat12Hour("h:mm");
-        clock.setFormat24Hour("HH:mm");
-        clock.setTextColor(Ui.TEXT);
-        clock.setTextSize(24);
-        clock.setTypeface(Ui.medium());
-        clock.setFontFeatureSettings("tnum");
-        clock.setLetterSpacing(-.01f);
-        clock.setIncludeFontPadding(false);
-        clock.setLastBaselineToBottomHeight(0);
-        time.addView(clock, new LinearLayout.LayoutParams(-2, -2));
-        date = new TextClock(context);
-        date.setFormat12Hour("EEE, MMM d");
-        date.setFormat24Hour("EEE d MMM");
-        date.setTextColor(Ui.MUTED);
-        date.setTextSize(13);
-        date.setFontFeatureSettings("tnum");
-        date.setIncludeFontPadding(false);
-        date.setFirstBaselineToTopHeight(Ui.dp(context, DockLayout.DATE_BASELINE_DP));
-        time.addView(date, new LinearLayout.LayoutParams(-2, -2));
+        time = clock(context, 24, 13);
+        date = (TextClock) time.getChildAt(1);
+        timeShift = time.getTranslationY();
         if (BuildConfig.WINDOWED_MAPS) time.setVisibility(View.INVISIBLE);
         // As wide as its wider line, so that line starts on the bar's padding line.
         start.addView(time, new LayoutParams(-2, -2, Gravity.START | Gravity.CENTER_VERTICAL));
-        // Centered by its ink, from the time's cap height to the date's baseline, not by its box:
-        // the box adds the time's ascent above its capitals and the date's descent below its line.
-        Rect cap = new Rect();
-        clock.getPaint().getTextBounds("0", 0, 1, cap);
-        float above = -clock.getPaint().getFontMetrics().ascent + cap.top;
-        float below = date.getPaint().getFontMetrics().descent;
-        timeShift = -(above - below) / 2;
-        time.setTranslationY(timeShift);
         row.addView(start, new LinearLayout.LayoutParams(side, -1));
         row.addView(new View(context), new LinearLayout.LayoutParams(0, 1, 1));
         slots = new LinearLayout(context);
@@ -147,6 +118,50 @@ final class Dock extends FrameLayout implements AppCatalog.Listener {
         });
         catalog.addListener(this);
         render();
+    }
+
+    /**
+     * The time over the date, {@code timeSp} and {@code dateSp} tall, centered by its ink (from the
+     * time's cap height to the date's baseline) through its translation, not by its box: the box adds
+     * the time's ascent above its capitals and the date's descent below its line. Tabular figures
+     * keep its center still as the minutes change; the lines are spaced by baseline, not by padding.
+     */
+    static LinearLayout clock(Context context, int timeSp, int dateSp) {
+        LinearLayout time = new LinearLayout(context);
+        time.setOrientation(LinearLayout.VERTICAL);
+        time.setGravity(Gravity.CENTER_HORIZONTAL);
+        TextClock clock = new TextClock(context);
+        clock.setFormat12Hour("h:mm");
+        clock.setFormat24Hour("HH:mm");
+        clock.setTextColor(Ui.TEXT);
+        clock.setTextSize(timeSp);
+        clock.setTypeface(Ui.medium());
+        clock.setFontFeatureSettings("tnum");
+        clock.setLetterSpacing(-.01f);
+        clock.setIncludeFontPadding(false);
+        clock.setLastBaselineToBottomHeight(0);
+        time.addView(clock, new LinearLayout.LayoutParams(-2, -2));
+        TextClock date = new TextClock(context);
+        date.setFormat12Hour("EEE, MMM d");
+        date.setFormat24Hour("EEE d MMM");
+        date.setTextColor(Ui.MUTED);
+        date.setTextSize(dateSp);
+        date.setFontFeatureSettings("tnum");
+        date.setIncludeFontPadding(false);
+        date.setFirstBaselineToTopHeight(Math.round(Ui.dp(context, DockLayout.DATE_BASELINE_DP) * dateSp / 13f));
+        time.addView(date, new LinearLayout.LayoutParams(-2, -2));
+        Rect cap = new Rect();
+        clock.getPaint().getTextBounds("0", 0, 1, cap);
+        float above = -clock.getPaint().getFontMetrics().ascent + cap.top;
+        float below = date.getPaint().getFontMetrics().descent;
+        time.setTranslationY(-(above - below) / 2);
+        return time;
+    }
+
+    /** PROTOTYPE: how wide the bar is as {@link Shape#PINS}, hugging its pins. */
+    int pinsWidth() {
+        int n = Math.max(1, slots.getChildCount()), space = Ui.dp(getContext(), Ui.SPACE_DP);
+        return n * Ui.dp(getContext(), DockLayout.BUTTON_DP) + (n - 1) * Ui.dp(getContext(), DockLayout.GAP_DP) + 2 * space;
     }
 
     /** A swipe up anywhere on the bar, even one that starts on a pin, draws the drawer up. */

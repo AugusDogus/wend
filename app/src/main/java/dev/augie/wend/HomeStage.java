@@ -16,7 +16,7 @@ import android.view.ViewGroup;
 @SuppressLint("ViewConstructor")
 final class HomeStage extends ViewGroup {
     enum Variant {
-        NONE, HALFDOCK, RAIL, FUSED, CLUSTER, FULLBLEED, ONEBAR, GHOST, TIDE;
+        NONE, HALFDOCK, RAIL, FUSED, FUSED_STRIP, FUSED_HUG, FUSED_CLOCK, CLUSTER, FULLBLEED, ONEBAR, GHOST, TIDE;
 
         static Variant of(String name) {
             for (Variant variant : values()) if (variant.name().equalsIgnoreCase(name)) return variant;
@@ -32,6 +32,10 @@ final class HomeStage extends ViewGroup {
     private final MiniPlayer mini, pill;
     private final GuidanceCard panel, tile, chip, trip;
     private final View barGlass;
+    /** Fused's clocks: one in glass over the map, one large over the media card. */
+    private final View clockChip, bigClock;
+    /** Whether Maps is guiding, so the trip shows. */
+    private boolean routed;
     private Variant variant = Variant.NONE;
     private Tide tide = Tide.CRUISE;
     /** Where each child goes this pass; children left out are gone (the media panel only out of sight). */
@@ -53,11 +57,26 @@ final class HomeStage extends ViewGroup {
         tile = new GuidanceCard(context, GuidanceCard.Shape.TILE, true);
         chip = new GuidanceCard(context, GuidanceCard.Shape.CHIP, true);
         trip = new GuidanceCard(context, GuidanceCard.Shape.TRIP, true);
-        for (View piece : new View[]{mini, pill, panel, tile, chip, trip}) addView(piece);
+        clockChip = clockIn(context, Dock.clock(context, 24, 13), true);
+        bigClock = clockIn(context, Dock.clock(context, 44, 15), false);
+        for (View piece : new View[]{mini, pill, panel, tile, chip, trip, clockChip, bigClock}) addView(piece);
         chip.changed = this::guidanceChanged;
+        trip.changed = () -> {
+            boolean now = trip.card() != null;
+            if (now == routed) return;
+            routed = now;
+            requestLayout();
+        };
     }
 
     Variant variant() { return variant; }
+
+    private static View clockIn(Context context, View clock, boolean glass) {
+        android.widget.FrameLayout holder = new android.widget.FrameLayout(context);
+        if (glass) holder.setBackground(Ui.glass(context, 0xE60B0D1E));
+        holder.addView(clock, new android.widget.FrameLayout.LayoutParams(-2, -2, android.view.Gravity.CENTER));
+        return holder;
+    }
 
     /** Moves the real panels in (they must have no parent) and shows {@code next}. */
     void show(Variant next) {
@@ -66,13 +85,19 @@ final class HomeStage extends ViewGroup {
         if (maps.getParent() == null) addView(maps, 1);
         if (media.getParent() == null) addView(media, 1);
         if (dock.getParent() == null) addView(dock);
-        dockView.shape(next == Variant.RAIL ? Dock.Shape.RAIL : next == Variant.FUSED ? Dock.Shape.PINS
+        // The bar's glass above the map, for Strip's bar over it.
+        removeView(barGlass);
+        addView(barGlass, indexOfChild(maps) + 1);
+        routed = trip.card() != null;
+        dockView.shape(next == Variant.RAIL ? Dock.Shape.RAIL
+                : next == Variant.FUSED || next == Variant.FUSED_HUG || next == Variant.FUSED_CLOCK ? Dock.Shape.PINS
                 : next == Variant.HALFDOCK || next == Variant.CLUSTER || next == Variant.FULLBLEED
-                || next == Variant.ONEBAR ? Dock.Shape.SHORT : Dock.Shape.BAR);
-        // One Bar: its pieces lose their own glass to the bar's.
+                || next == Variant.ONEBAR || next == Variant.FUSED_STRIP ? Dock.Shape.SHORT : Dock.Shape.BAR);
+        // One Bar and Strip: their pieces lose their own glass to the bar's.
+        boolean oneGlass = next == Variant.ONEBAR || next == Variant.FUSED_STRIP;
         for (View piece : new View[]{tile, trip, pill, dock}) {
             if (!backgrounds.containsKey(piece)) backgrounds.put(piece, piece.getBackground());
-            piece.setBackground(next == Variant.ONEBAR ? null : backgrounds.get(piece));
+            piece.setBackground(oneGlass ? null : backgrounds.get(piece));
         }
         guidanceChanged();
         requestLayout();
@@ -128,9 +153,45 @@ final class HomeStage extends ViewGroup {
                 place(media, m, m, m + column, h - m);
                 int left = m + column + g;
                 place(maps, left, m, w - m, h - m);
-                int y = h - m - m - bar, tripWidth = dp(150);
-                place(trip, left + m, y, left + m + tripWidth, y + bar);
-                place(dock, left + m + tripWidth + g, y, w - m - m, y + bar);
+                int y = h - m - m - bar, tripWidth = routed ? dp(150) + g : 0;
+                if (routed) place(trip, left + m, y, left + m + tripWidth - g, y + bar);
+                place(dock, left + m + tripWidth, y, w - m - m, y + bar);
+                break;
+            }
+            case FUSED_STRIP: {
+                // One bar of glass along the map's foot: the time, the pins centered, the trip.
+                int column = Math.round((w - 2 * m - g) * .3f), left = m + column + g;
+                place(media, m, m, m + column, h - m);
+                place(maps, left, m, w - m, h - m);
+                int y = h - m - m - bar, right = w - m - m, tripWidth = dp(150);
+                place(barGlass, left + m, y, right, y + bar);
+                if (routed) place(trip, right - tripWidth, y, right, y + bar);
+                place(dock, left + m, y, routed ? right - tripWidth : right, y + bar);
+                break;
+            }
+            case FUSED_HUG: {
+                // Three pieces of glass along the map's foot, each as wide as it needs: the trip, the
+                // pins between, the time.
+                int column = Math.round((w - 2 * m - g) * .3f), left = m + column + g;
+                place(media, m, m, m + column, h - m);
+                place(maps, left, m, w - m, h - m);
+                int y = h - m - m - bar, start = left + m, end = w - m - m, tripWidth = dp(150), clockWidth = dp(128);
+                if (routed) place(trip, start, y, start + tripWidth, y + bar);
+                place(clockChip, end - clockWidth, y, end, y + bar);
+                int from = routed ? start + tripWidth : start, to = end - clockWidth, pins = dockView.pinsWidth();
+                int x = from + (to - from - pins) / 2;
+                place(dock, x, y, x + pins, y + bar);
+                break;
+            }
+            case FUSED_CLOCK: {
+                // The time large over the media card; the trip and the pins at the map's foot's ends.
+                int column = Math.round((w - 2 * m - g) * .3f), left = m + column + g, clockHeight = dp(84);
+                place(bigClock, m, m, m + column, m + clockHeight);
+                place(media, m, m + clockHeight, m + column, h - m);
+                place(maps, left, m, w - m, h - m);
+                int y = h - m - m - bar, end = w - m - m, tripWidth = dp(150), pins = dockView.pinsWidth();
+                if (routed) place(trip, left + m, y, left + m + tripWidth, y + bar);
+                place(dock, end - pins, y, end, y + bar);
                 break;
             }
             case CLUSTER: {
