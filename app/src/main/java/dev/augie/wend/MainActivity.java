@@ -224,6 +224,8 @@ public final class MainActivity extends Activity {
                 stage = new HomeStage(this, maps, media, dock);
                 ((FrameLayout) rootLayout.getParent()).addView(stage, new FrameLayout.LayoutParams(-1, -1));
             }
+            // Its corners, as Home's own layout gives them, when Wend starts in the stage.
+            maps.setInnerCorners(settings.mapSide() == LauncherSettings.MapSide.RIGHT);
             rootLayout.setVisibility(View.GONE);
             stage.setVisibility(View.VISIBLE);
             stage.show(variant);
