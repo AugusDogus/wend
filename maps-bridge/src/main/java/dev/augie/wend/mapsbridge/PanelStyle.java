@@ -319,11 +319,12 @@ final class PanelStyle implements Application.ActivityLifecycleCallbacks {
         if (slider != null && GuidanceState.guiding) fillRoundButtons(root, slider, density);
         if (slider != null && slider.getTranslationY() == 0) styleHandles(slider, density);
         // Planning a route, the footer with Start covers the route sheet's scrolling bottom: in the
-        // glass's color, opaque, as the sheet's own fills under it are cleared.
+        // glass's color, opaque, as the sheet's own fills under it are cleared. Guiding (as on
+        // arrival, where it lies over the arrival sheet's foot), the footer keeps Maps' own.
         View footer = find(root, "footer_container");
-        if (footer != null && footer.isShown() && !(footer.getBackground() instanceof Cover)) {
-            paint(footer, new Cover());
-        }
+        boolean planning = footer != null && footer.isShown() && !GuidanceState.guiding;
+        if (planning && !(footer.getBackground() instanceof Cover)) paint(footer, new Cover());
+        else if (!planning && footer != null && footer.getBackground() instanceof Cover) restore(footer);
         // Its own fills go clear over the cover; it counts as the surface.
         if (footer != null && footer.isShown()) themeWide(footer, density, 0, 0, true);
         View speed = find(root, "speedometer");
@@ -465,7 +466,16 @@ final class PanelStyle implements Application.ActivityLifecycleCallbacks {
     }
 
     private void styleGuidanceLayout(View root, float density) {
-        GuidanceLayout.Mode mode = GuidanceState.guiding ? GuidanceLayout.mode() : GuidanceLayout.Mode.STOCK;
+        // Only in Wend's card, which shows the rest of the guidance: fullscreen, Maps keeps its own.
+        GuidanceLayout.Mode mode = GuidanceState.guiding && topInset(root) == 0 ? GuidanceLayout.mode() : GuidanceLayout.Mode.STOCK;
+        View card = seen.turnCard;
+        // Nothing of a turn to show, as on arrival: Maps' own card and sheet say what it says then.
+        if (mode != GuidanceLayout.Mode.STOCK && (card == null || !card.isShown()
+                || (GuidanceLayout.drawn(card, id(root, "maneuver_image")) == null
+                && GuidanceLayout.drawn(card, id(root, "top_cue_text")) == null))) {
+            mode = GuidanceLayout.Mode.STOCK;
+        }
+        liftSheet(root, mode);
         if (guidanceLayout == null) {
             if (mode == GuidanceLayout.Mode.STOCK) return;
             ViewGroup content = root.findViewById(android.R.id.content);
@@ -475,7 +485,6 @@ final class PanelStyle implements Application.ActivityLifecycleCallbacks {
                     new ViewGroup.LayoutParams(-1, -1));
             return;
         }
-        View card = seen.turnCard;
         View slider = find(root, "custom_slider_container");
         View sheet = slider == null ? null : firstGlass(slider);
         for (View view : new java.util.ArrayList<>(faded)) {
@@ -554,6 +563,27 @@ final class PanelStyle implements Application.ActivityLifecycleCallbacks {
         setClearArea(root, clear);
     }
 
+    /** Maps' sheet, raised above Wend's glass along the card's foot; null when none is. */
+    private View lifted;
+
+    /**
+     * Where Maps shows its own sheet (as on arrival, or a place's) in a card whose foot Wend covers
+     * with its glass, the sheet stands on that glass rather than under it.
+     */
+    private void liftSheet(View root, GuidanceLayout.Mode mode) {
+        View slider = find(root, "custom_slider_container");
+        View sheet = slider == null ? null : firstGlass(slider);
+        int lift = mode == GuidanceLayout.Mode.STOCK && sheet != null && sheet.isShown() ? bottomInset(root) : 0;
+        if (lifted != null && lifted != sheet) {
+            lifted.setTranslationY(0);
+            lifted = null;
+        }
+        // Maps' own translation of its sheet is left alone where this lifts nothing.
+        if (sheet == null || (lift == 0 && lifted == null)) return;
+        if (sheet.getTranslationY() != -lift) sheet.setTranslationY(-lift);
+        lifted = lift == 0 ? null : sheet;
+    }
+
     private void setClearArea(View root, Rect clear) {
         if (clear == null ? clearArea == null : clear.equals(clearArea)) return;
         clearArea = clear;
@@ -565,6 +595,8 @@ final class PanelStyle implements Application.ActivityLifecycleCallbacks {
 
     /** PROTOTYPE: an inset of the card Wend covers, from the system property {@code name}, in dp, as pixels. */
     private static int inset(View root, String name) {
+        // Wend's glass is over the card only, not over Maps fullscreen.
+        if (topInset(root) > 0) return 0;
         try {
             String value = (String) Class.forName("android.os.SystemProperties").getMethod("get", String.class, String.class)
                     .invoke(null, name, "0");
