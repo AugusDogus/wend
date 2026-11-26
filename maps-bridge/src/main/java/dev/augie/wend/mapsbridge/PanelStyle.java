@@ -475,7 +475,6 @@ final class PanelStyle implements Application.ActivityLifecycleCallbacks {
                 && GuidanceLayout.drawn(card, id(root, "top_cue_text")) == null))) {
             mode = GuidanceLayout.Mode.STOCK;
         }
-        liftSheet(root, mode);
         if (guidanceLayout == null) {
             if (mode == GuidanceLayout.Mode.STOCK) return;
             ViewGroup content = root.findViewById(android.R.id.content);
@@ -561,27 +560,6 @@ final class PanelStyle implements Application.ActivityLifecycleCallbacks {
             clear.offset(rootAt[0] - frameAt[0], rootAt[1] - frameAt[1]);
         }
         setClearArea(root, clear);
-    }
-
-    /** Maps' sheet, raised above Wend's glass along the card's foot; null when none is. */
-    private View lifted;
-
-    /**
-     * Where Maps shows its own sheet (as on arrival, or a place's) in a card whose foot Wend covers
-     * with its glass, the sheet stands on that glass rather than under it.
-     */
-    private void liftSheet(View root, GuidanceLayout.Mode mode) {
-        View slider = find(root, "custom_slider_container");
-        View sheet = slider == null ? null : firstGlass(slider);
-        int lift = mode == GuidanceLayout.Mode.STOCK && sheet != null && sheet.isShown() ? bottomInset(root) : 0;
-        if (lifted != null && lifted != sheet) {
-            lifted.setTranslationY(0);
-            lifted = null;
-        }
-        // Maps' own translation of its sheet is left alone where this lifts nothing.
-        if (sheet == null || (lift == 0 && lifted == null)) return;
-        if (sheet.getTranslationY() != -lift) sheet.setTranslationY(-lift);
-        lifted = lift == 0 ? null : sheet;
     }
 
     private void setClearArea(View root, Rect clear) {
