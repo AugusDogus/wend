@@ -86,6 +86,13 @@ final class WindowMotion {
 
     static Crop crop() { return crop; }
 
+    /**
+     * Whether Wend is shrinking Maps' window back into its card, from when it says so until Maps
+     * has laid out at the card's size: Maps is styled for the card all that time, though it is
+     * still laid out under the status bar on the screen.
+     */
+    static boolean returning() { return moving && (long) toW * toH < (long) fromW * fromH; }
+
     /** Called each frame the crop is applied, as {@link WendRow} rides it too. Main thread. */
     static Runnable followers;
 
@@ -105,6 +112,8 @@ final class WindowMotion {
                 told = SystemClock.uptimeMillis();
                 moving = fromW > 0 && fromH > 0 && toW > 0 && toH > 0;
                 frame();
+                // Heading back to the card: Maps' card styling applies before the first frame of it.
+                if (returning() && root != null) root.requestLayout();
             }
         }, new IntentFilter(ACTION), SENDERS, main);
     }

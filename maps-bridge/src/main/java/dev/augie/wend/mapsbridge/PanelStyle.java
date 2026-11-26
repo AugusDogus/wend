@@ -549,7 +549,9 @@ final class PanelStyle implements Application.ActivityLifecycleCallbacks {
 
     private void styleGuidanceLayout(View root, float density) {
         // Only in Wend's card, which shows the rest of the guidance: fullscreen, Maps keeps its own.
-        GuidanceLayout.Mode mode = GuidanceState.guiding && topInset(root) == 0 ? GuidanceLayout.mode() : GuidanceLayout.Mode.STOCK;
+        // Shrinking back into the card, Maps is in it already, though still under the status bar.
+        boolean inCard = topInset(root) == 0 || WindowMotion.returning();
+        GuidanceLayout.Mode mode = GuidanceState.guiding && inCard ? GuidanceLayout.mode() : GuidanceLayout.Mode.STOCK;
         View card = seen.turnCard;
         // Nothing of a turn to show, as on arrival: Maps' own card and sheet say what it says then.
         // Only once it has lasted: as guidance ends, the turn goes a moment before the guidance
@@ -662,8 +664,9 @@ final class PanelStyle implements Application.ActivityLifecycleCallbacks {
 
     /** PROTOTYPE: an inset of the card Wend covers, from the system property {@code name}, in dp, as pixels. */
     private static int inset(View root, String name) {
-        // Wend's glass is over the card only, not over Maps fullscreen.
-        if (topInset(root) > 0) return 0;
+        // Wend's glass is over the card only, not over Maps fullscreen; shrinking back into the
+        // card, Maps is in it already, though still under the status bar.
+        if (topInset(root) > 0 && !WindowMotion.returning()) return 0;
         try {
             String value = (String) Class.forName("android.os.SystemProperties").getMethod("get", String.class, String.class)
                     .invoke(null, name, "0");
