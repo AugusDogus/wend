@@ -17,6 +17,28 @@ final class MapsGuidance {
         void changed(NavigationCard card);
     }
 
+    interface SheetListener {
+        /** @param top the top of the sheet Maps shows over its card's foot, in its display, or -1 with none */
+        void changed(int top);
+    }
+
+    private static final List<SheetListener> sheetListeners = new ArrayList<>();
+    private static int sheetTop = -1;
+
+    /** The top of Maps' own sheet over its card's foot, or -1 with none. */
+    static int sheetTop() { return sheetTop; }
+
+    /** Maps showed, moved or put away a sheet over its card's foot, as the Maps bridge module reports it. */
+    static void sheetReportedByMaps(int top) {
+        if (top == sheetTop) return;
+        sheetTop = top;
+        for (SheetListener listener : new ArrayList<>(sheetListeners)) listener.changed(top);
+    }
+
+    static void listenSheet(SheetListener listener) { sheetListeners.add(listener); }
+
+    static void stopSheet(SheetListener listener) { sheetListeners.remove(listener); }
+
     interface CardEdgeListener {
         /** @param bottom the row just below Maps' own turn card in its display, or 0 while it shows none */
         void changed(int bottom);

@@ -15,7 +15,7 @@ import android.view.ViewGroup;
  * its own guidance.
  */
 @SuppressLint("ViewConstructor")
-final class HomeStage extends ViewGroup {
+final class HomeStage extends ViewGroup implements MapsGuidance.SheetListener {
     enum Variant {
         NONE, HALFDOCK, RAIL, FUSED, FUSED_STRIP, FUSED_HUG, FUSED_CLOCK, CLUSTER, FULLBLEED, ONEBAR, GHOST, TIDE;
 
@@ -119,6 +119,84 @@ final class HomeStage extends ViewGroup {
     }
 
     Variant variant() { return variant; }
+
+    @Override protected void onAttachedToWindow() {
+        super.onAttachedToWindow();
+        MapsGuidance.listenSheet(this);
+    }
+
+    @Override protected void onDetachedFromWindow() {
+        MapsGuidance.stopSheet(this);
+        super.onDetachedFromWindow();
+    }
+
+    /** Maps' sheet over its card's foot moved: Wend's glass there is cut at its edge. */
+    @Override public void changed(int top) {
+        removeCallbacks(uncover);
+        if (top >= 0) clearSince = -1;
+        else if (clearSince < 0) {
+            // Maps puts one sheet away and shows the next within moments (as guidance ends):
+            // the glass comes back only once nothing has covered it for a while.
+            clearSince = android.os.SystemClock.uptimeMillis();
+            postDelayed(uncover, CLEAR_MS);
+            return;
+        }
+        underSheet();
+    }
+
+    /** Since when no sheet of Maps' covers its card's foot, or -1; how long before Wend's glass shows again. */
+    private long clearSince = -1;
+    private int lastSheetTop = -1;
+    private static final int CLEAR_MS = 400, UNCOVER_MS = 150;
+    private final Runnable uncover = this::underSheet;
+
+    /** Where Maps' sheet begins, in this view's pixels, or MAX_VALUE with none (or no map here). */
+    private int sheetY() {
+        Rect map = placed.get(maps);
+        int top = MapsGuidance.sheetTop();
+        // A sheet just put away still covers until the glass may show again.
+        if (top < 0 && clearSince >= 0 && android.os.SystemClock.uptimeMillis() - clearSince < CLEAR_MS) top = lastSheetTop;
+        else if (top >= 0) lastSheetTop = top;
+        return map == null || top < 0 || variant == Variant.NONE ? Integer.MAX_VALUE : map.top + top;
+    }
+
+    /**
+     * Wend's glass over the map goes behind Maps' own sheet: each piece is cut at the sheet's top
+     * edge (Maps' module cuts the frost under it alike). A piece the sheet covers whole is hidden,
+     * so that touches there are Maps': the map's ActivityView gives Wend's window only what shown
+     * views cover of it, as of the last layout, so a change of what shows asks for one.
+     */
+    private void underSheet() {
+        int edge = sheetY();
+        boolean hidOrShowed = false;
+        Rect map = placed.get(maps);
+        for (int i = 0; i < getChildCount(); i++) {
+            View piece = getChildAt(i);
+            Rect rect = placed.get(piece);
+            boolean over = piece != maps && piece != media && rect != null && map != null && Rect.intersects(rect, map);
+            Rect clip = !over || edge >= rect.bottom ? null : new Rect(0, 0, rect.width(), Math.max(0, edge - rect.top));
+            if (clip == null ? piece.getClipBounds() != null : !clip.equals(piece.getClipBounds())) piece.setClipBounds(clip);
+            if (!over || piece.getVisibility() == GONE) continue;
+            int shown = clip != null && clip.height() == 0 ? INVISIBLE : VISIBLE;
+            if (piece.getVisibility() != shown) {
+                piece.setVisibility(shown);
+                hidOrShowed = true;
+                // Back from under a sheet, it fades in, its frost with it.
+                if (shown == VISIBLE && android.animation.ValueAnimator.areAnimatorsEnabled()) {
+                    piece.setTransitionAlpha(0);
+                    android.animation.ObjectAnimator fade = android.animation.ObjectAnimator.ofFloat(piece, "transitionAlpha", 0, 1);
+                    fade.setDuration(UNCOVER_MS);
+                    fade.setInterpolator(EASE_OUT);
+                    fade.start();
+                    moves(piece, new float[]{rect.left, rect.top, rect.right, rect.bottom, rect.left, rect.top, rect.right, rect.bottom,
+                            0, 1, 0, UNCOVER_MS, 1});
+                }
+            }
+        }
+        if (hidOrShowed && !isInLayout()) requestLayout();
+        tellGlass();
+    }
+
 
     /** The trip fades out where it is, drawing the guidance it last had, then goes. */
     private void leave() {
@@ -359,7 +437,7 @@ final class HomeStage extends ViewGroup {
             routeChanged = false;
             for (java.util.Map.Entry<View, Rect> entry : placed.entrySet()) moveIn(entry.getKey(), entry.getValue());
         }
-        tellGlass();
+        underSheet();
     }
 
     /**

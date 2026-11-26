@@ -102,8 +102,9 @@ public final class MapsTrips extends ContentProvider {
 
     @Override public Bundle call(String method, String arg, Bundle extras) {
         boolean trip = "trip".equals(method), guidance = "guidance".equals(method), shields = "shields".equals(method),
-                stop = "stop".equals(method), speed = "speed".equals(method), card = "card".equals(method);
-        if (!trip && !guidance && !shields && !stop && !speed && !card) return null;
+                stop = "stop".equals(method), speed = "speed".equals(method), card = "card".equals(method),
+                sheet = "sheet".equals(method);
+        if (!trip && !guidance && !shields && !stop && !speed && !card && !sheet) return null;
         Context context = getContext();
         int caller = Binder.getCallingUid();
         String[] callers = context == null ? null : context.getPackageManager().getPackagesForUid(caller);
@@ -116,6 +117,10 @@ public final class MapsTrips extends ContentProvider {
             reported(arg, stops == null ? new String[0] : stops);
         }
         else if (stop) AgentTools.stopReported(extras);
+        else if (sheet) {
+            int top = extras == null ? -1 : extras.getInt("top", -1);
+            main.post(() -> MapsGuidance.sheetReportedByMaps(top));
+        }
         else if (card) {
             int bottom = extras == null ? 0 : extras.getInt("bottom");
             main.post(() -> MapsGuidance.cardBottomReportedByMaps(bottom));
