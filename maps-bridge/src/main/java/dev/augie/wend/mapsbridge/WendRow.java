@@ -521,8 +521,9 @@ final class WendRow extends FrameLayout {
                 rideX = crop.width - placed.width;
                 rideY = crop.height - placed.height;
             }
-            // Out over the first half of a growth, in over the last half of the way back.
-            shownNow = crop.growing ? 1 - Math.min(1, crop.progress * 2) : Math.max(0, crop.progress * 2 - 1);
+            // Never half there: gone as the window grows, and whole, riding its edges, over the
+            // last half of its shrinking, once the window no longer nearly fills the screen.
+            shownNow = crop.growing || crop.progress < .5f ? 0 : 1;
         } else {
             shownNow = screen || leavingAt >= 0 ? 0 : 1;
         }
