@@ -32,7 +32,9 @@ final class GuidanceCard extends View implements MapsGuidance.Listener, MapsGuid
             small = new TextPaint(Paint.ANTI_ALIAS_FLAG), green = new TextPaint(Paint.ANTI_ALIAS_FLAG);
     private final Paint sign = new Paint(Paint.ANTI_ALIAS_FLAG), signEdge = new Paint(Paint.ANTI_ALIAS_FLAG),
             divider = new Paint();
-    private NavigationCard card;
+    private NavigationCard card, previous;
+    /** Whether to keep drawing the last guidance after Maps' ends, as while the card fades out. */
+    private boolean holding;
     private RoadSpeed speed;
     /** Called with the card when Maps' guidance changes, as for layouts that move with the turn. */
     Runnable changed;
@@ -59,6 +61,12 @@ final class GuidanceCard extends View implements MapsGuidance.Listener, MapsGuid
 
     NavigationCard card() { return card; }
 
+    /** Keeps drawing the guidance Maps last gave after it ends, or stops; for a card fading out. */
+    void hold(boolean keep) {
+        holding = keep;
+        invalidate();
+    }
+
     @Override protected void onAttachedToWindow() {
         super.onAttachedToWindow();
         MapsGuidance.listen(this);
@@ -74,6 +82,7 @@ final class GuidanceCard extends View implements MapsGuidance.Listener, MapsGuid
     }
 
     @Override public void changed(NavigationCard now) {
+        if (card != null) previous = card;
         card = now;
         invalidate();
         if (changed != null) changed.run();
@@ -87,6 +96,16 @@ final class GuidanceCard extends View implements MapsGuidance.Listener, MapsGuid
     @Override protected void onDraw(Canvas canvas) {
         int w = getWidth(), h = getHeight();
         float pad = Ui.dp(getContext(), Ui.SPACE_DP);
+        NavigationCard now = card;
+        if (card == null && holding) card = previous;
+        try {
+            draw(canvas, w, h, pad);
+        } finally {
+            card = now;
+        }
+    }
+
+    private void draw(Canvas canvas, int w, int h, float pad) {
         if (card == null) {
             body.setTextSize(16 * sp);
             String idle = shape == Shape.TRIP ? "" : "No route";

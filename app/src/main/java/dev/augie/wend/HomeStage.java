@@ -36,6 +36,14 @@ final class HomeStage extends ViewGroup {
     private final View clockChip, bigClock;
     /** Whether Maps is guiding, so the trip shows. */
     private boolean routed;
+    /** Set when the route starts or ends: the next layout moves what it moves from where it was. */
+    private boolean routeChanged;
+    /** Where the trip was, kept placed there while it fades out after the route ends; or null. */
+    private Rect tripLeaving;
+    private static final android.animation.TimeInterpolator MOVE = new android.view.animation.PathInterpolator(0.65f, 0, 0.35f, 1),
+            EASE_OUT = new android.view.animation.PathInterpolator(0.23f, 1, 0.32f, 1);
+    private static final int MOVE_MS = 260, ENTER_DELAY_MS = 60, LEAVE_MS = 160;
+    private final java.util.Map<View, float[]> before = new java.util.HashMap<>();
     private Variant variant = Variant.NONE;
     private Tide tide = Tide.CRUISE;
     /** Where each child goes this pass; children left out are gone (the media panel only out of sight). */
@@ -65,11 +73,30 @@ final class HomeStage extends ViewGroup {
             boolean now = trip.card() != null;
             if (now == routed) return;
             routed = now;
+            routeChanged = android.animation.ValueAnimator.areAnimatorsEnabled() && isLaidOut();
+            if (!now && routeChanged && trip.getVisibility() == VISIBLE) leave();
             requestLayout();
         };
     }
 
     Variant variant() { return variant; }
+
+    /** The trip fades out where it is, drawing the guidance it last had, then goes. */
+    private void leave() {
+        tripLeaving = new Rect(trip.getLeft(), trip.getTop(), trip.getRight(), trip.getBottom());
+        trip.hold(true);
+        trip.setPivotX(0);
+        trip.setPivotY(trip.getHeight() / 2f);
+        trip.animate().alpha(0).scaleX(.96f).scaleY(.96f).setStartDelay(0).setDuration(LEAVE_MS).setInterpolator(EASE_OUT)
+                .withEndAction(() -> {
+                    tripLeaving = null;
+                    trip.hold(false);
+                    trip.setAlpha(1);
+                    trip.setScaleX(1);
+                    trip.setScaleY(1);
+                    requestLayout();
+                });
+    }
 
     private static View clockIn(Context context, View clock, boolean glass) {
         android.widget.FrameLayout holder = new android.widget.FrameLayout(context);
@@ -89,6 +116,8 @@ final class HomeStage extends ViewGroup {
         removeView(barGlass);
         addView(barGlass, indexOfChild(maps) + 1);
         routed = trip.card() != null;
+        routeChanged = false;
+        if (tripLeaving != null) trip.animate().cancel();
         dockView.shape(next == Variant.RAIL ? Dock.Shape.RAIL
                 : next == Variant.FUSED || next == Variant.FUSED_HUG || next == Variant.FUSED_CLOCK ? Dock.Shape.PINS
                 : next == Variant.HALFDOCK || next == Variant.CLUSTER || next == Variant.FULLBLEED
@@ -177,6 +206,7 @@ final class HomeStage extends ViewGroup {
                 place(maps, left, m, w - m, h - m);
                 int y = h - m - m - bar, start = left + m, end = w - m - m, tripWidth = dp(150), clockWidth = dp(128);
                 if (routed) place(trip, start, y, start + tripWidth, y + bar);
+                else if (tripLeaving != null) placed.put(trip, new Rect(tripLeaving));
                 place(clockChip, end - clockWidth, y, end, y + bar);
                 int x = routed ? start + tripWidth + g : start, pins = dockView.pinsWidth();
                 place(dock, x, y, x + pins, y + bar);
@@ -263,6 +293,14 @@ final class HomeStage extends ViewGroup {
         }
         // Out of sight but alive, when the smaller players show it.
         if (mediaHidden) placed.put(media, new Rect(0, 0, dp(300), dp(400)));
+        // Where each shown child is drawn now, to move it on from there when the route changes.
+        before.clear();
+        if (routeChanged) {
+            for (int i = 0; i < getChildCount(); i++) {
+                View child = getChildAt(i);
+                if (child.getVisibility() == VISIBLE) before.put(child, new float[]{child.getX(), child.getY()});
+            }
+        }
         for (int i = 0; i < getChildCount(); i++) {
             View child = getChildAt(i);
             Rect rect = placed.get(child);
@@ -272,6 +310,35 @@ final class HomeStage extends ViewGroup {
             child.measure(MeasureSpec.makeMeasureSpec(rect.width(), MeasureSpec.EXACTLY), MeasureSpec.makeMeasureSpec(rect.height(), MeasureSpec.EXACTLY));
             child.layout(rect.left, rect.top, rect.right, rect.bottom);
         }
+        if (routeChanged) {
+            routeChanged = false;
+            for (java.util.Map.Entry<View, Rect> entry : placed.entrySet()) moveIn(entry.getKey(), entry.getValue());
+        }
+    }
+
+    /**
+     * After the route starts or ends: what moved slides from where it was drawn to its new place,
+     * and what was not shown (the trip, as the route starts) grows in from its left edge.
+     */
+    private void moveIn(View child, Rect rect) {
+        if (child.getVisibility() != VISIBLE || child == trip && tripLeaving != null) return;
+        float[] was = before.get(child);
+        if (was == null) {
+            child.setPivotX(0);
+            child.setPivotY(rect.height() / 2f);
+            child.setAlpha(0);
+            child.setScaleX(.96f);
+            child.setScaleY(.96f);
+            child.animate().alpha(1).scaleX(1).scaleY(1).setStartDelay(ENTER_DELAY_MS).setDuration(MOVE_MS)
+                    .setInterpolator(EASE_OUT).withEndAction(null);
+            return;
+        }
+        float dx = was[0] - rect.left, dy = was[1] - rect.top;
+        if (dx == 0 && dy == 0) return;
+        child.setTranslationX(dx);
+        child.setTranslationY(dy);
+        child.animate().translationX(0).translationY(0).setStartDelay(0).setDuration(MOVE_MS).setInterpolator(MOVE)
+                .withEndAction(null);
     }
 
     private void place(View view, int left, int top, int right, int bottom) {
