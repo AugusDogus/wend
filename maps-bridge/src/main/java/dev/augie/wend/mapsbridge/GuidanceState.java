@@ -179,6 +179,20 @@ final class GuidanceState {
         return guidanceState;
     }
 
+    /**
+     * Maps stopped guiding (its navigation's stop ran): it may say nothing more of its state, as
+     * after its arrival card is closed, so Wend is told guidance is off.
+     */
+    synchronized void ended() {
+        guiding = false;
+        if (last != null && !GUIDING.equals(last.getString(STATE))) return;
+        Bundle report = new Bundle();
+        report.putString(STATE, "OFF");
+        last = report;
+        reporter.tellWend("guidance", null, report);
+        reporter.guidanceUpdated();
+    }
+
     /** Maps' navigation state changed to {@code state}, and Maps drew {@code drawn} for its step, or nothing. Maps' thread. */
     private synchronized void changed(Object state, Bitmap drawn) {
         Bundle report = new Bundle();

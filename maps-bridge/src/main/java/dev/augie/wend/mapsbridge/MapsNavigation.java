@@ -65,6 +65,11 @@ final class MapsNavigation {
     private final Field name, at;
     private final java.lang.reflect.Constructor<?> point;
     private volatile Object adapter;
+    /**
+     * Told whenever Maps stops guiding through its navigation's stop, as its end button and its
+     * arrival card's close do: Maps' navigation state says nothing more then, so this says it ended.
+     */
+    volatile Runnable stopped;
     private final String apk;
 
     private MapsNavigation(String apk, Method add, Method removeAt, Method stop, Method newBuilder, Method build, Field query,
@@ -136,6 +141,12 @@ final class MapsNavigation {
         }
         XposedBridge.hookAllConstructors(adapterClass, new XC_MethodHook() {
             @Override protected void afterHookedMethod(MethodHookParam param) { navigation.adapter = param.thisObject; }
+        });
+        XposedBridge.hookMethod(stop, new XC_MethodHook() {
+            @Override protected void afterHookedMethod(MethodHookParam param) {
+                Runnable told = navigation.stopped;
+                if (told != null) told.run();
+            }
         });
         return navigation;
     }

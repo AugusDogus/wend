@@ -115,6 +115,7 @@ final class TripReporter {
             }
         });
         TripStops.install(maps, reporter, navigation, why);
+        if (navigation != null) navigation.stopped = reporter::guidanceEnded;
         reporter.worker.post(reporter.report);
         started = reporter;
         Log.i(MapsBridge.TAG, "Reporting Maps' destination to Wend from " + reporter.directory);
@@ -163,6 +164,12 @@ final class TripReporter {
     }
 
     /** Maps updated its guidance: its card's shields may have changed, or finished loading. */
+    /** Maps stopped guiding; its navigation state, which says so otherwise, may not. */
+    void guidanceEnded() {
+        GuidanceState state = guidance;
+        if (state != null) state.ended();
+    }
+
     void guidanceUpdated() {
         if (shields != null) shields.soon();
     }
