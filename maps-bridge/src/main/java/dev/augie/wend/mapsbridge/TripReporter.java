@@ -145,6 +145,9 @@ final class TripReporter {
     }
 
     /** Calls {@code method} on Wend's provider from this reporter's thread, in the order asked. Maps survives Wend. */
+    /** The reporter running in Maps' process, or null before it starts. */
+    static synchronized TripReporter current() { return started; }
+
     void tellWend(String method, String argument, Bundle extras) {
         worker.post(() -> {
             // An unstable connection: Android kills an app that holds a stable one to a provider

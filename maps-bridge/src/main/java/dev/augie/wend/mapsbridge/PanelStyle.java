@@ -165,10 +165,86 @@ final class PanelStyle implements Application.ActivityLifecycleCallbacks {
         ViewTreeObserver.OnGlobalLayoutListener listener = () -> apply(activity, root);
         watching.put(activity, listener);
         root.getViewTreeObserver().addOnGlobalLayoutListener(listener);
+        // Maps' sheets slide without laying out: their top edge is followed each frame.
+        ViewTreeObserver.OnPreDrawListener sheet = () -> {
+            followSheet(root);
+            return true;
+        };
+        following.put(activity, sheet);
+        root.getViewTreeObserver().addOnPreDrawListener(sheet);
         apply(activity, root);
     }
 
+    private final Map<Activity, ViewTreeObserver.OnPreDrawListener> following = new WeakHashMap<>();
+
+    /**
+     * The top of the sheet Maps shows over its card's foot (a place, a route to start, the arrival
+     * card), in its window's pixels, or -1 with none: Wend's own glass along that foot goes behind
+     * it, cut at this edge, as does the frost under that glass ({@link WendGlass}).
+     */
+    static volatile int sheetEdge = -1;
+
+    private static void followSheet(View root) {
+        int edge = -1, height = root.getHeight();
+        android.view.WindowInsets insets = root.getRootWindowInsets();
+        // Fullscreen, none of Wend's glass is over Maps.
+        if (height > 0 && (insets == null || insets.getSystemWindowInsetTop() == 0)) {
+            int[] origin = new int[2];
+            root.getLocationInWindow(origin);
+            float top = Float.NaN;
+            View slider = find(root, "custom_slider_container"), footer = find(root, "footer_container");
+            for (View group : new View[]{slider, footer}) {
+                if (group == null || !group.isShown()) continue;
+                float y = shownTop(group, origin, group == footer);
+                if (!Float.isNaN(y) && y < height - 1) top = Float.isNaN(top) ? y : Math.min(top, y);
+            }
+            if (!Float.isNaN(top)) edge = Math.max(0, Math.round(top));
+        }
+        if (edge == sheetEdge) return;
+        sheetEdge = edge;
+        WendGlass.edgeMoved();
+        TripReporter reporter = TripReporter.current();
+        if (reporter == null) return;
+        android.os.Bundle extras = new android.os.Bundle();
+        extras.putInt("top", edge);
+        reporter.tellWend("sheet", null, extras);
+    }
+
+    /**
+     * The top of what shows of {@code group}: its glass (a sheet's), or with {@code whole} itself,
+     * leaving out what is see-through (the trip sheet {@link GuidanceLayout} draws instead) and
+     * what is slid away; NaN with none.
+     */
+    private static float shownTop(View group, int[] origin, boolean whole) {
+        int[] at = new int[2];
+        if (whole) {
+            if (group.getAlpha() == 0 || group.getHeight() == 0) return Float.NaN;
+            group.getLocationInWindow(at);
+            return at[1] - origin[1];
+        }
+        float top = Float.NaN;
+        java.util.ArrayDeque<View> queue = new java.util.ArrayDeque<>();
+        queue.add(group);
+        while (!queue.isEmpty()) {
+            View view = queue.poll();
+            if (view.getVisibility() != View.VISIBLE || view.getAlpha() == 0) continue;
+            if (view.getBackground() instanceof Glass) {
+                view.getLocationInWindow(at);
+                float y = at[1] - origin[1];
+                top = Float.isNaN(top) ? y : Math.min(top, y);
+                continue;
+            }
+            if (view instanceof ViewGroup) {
+                ViewGroup parent = (ViewGroup) view;
+                for (int i = 0; i < parent.getChildCount(); i++) queue.add(parent.getChildAt(i));
+            }
+        }
+        return top;
+    }
+
     @Override public void onActivityDestroyed(Activity activity) {
+        ViewTreeObserver.OnPreDrawListener sheet = following.remove(activity);
+        if (sheet != null) activity.getWindow().getDecorView().getViewTreeObserver().removeOnPreDrawListener(sheet);
         ViewTreeObserver.OnGlobalLayoutListener listener = watching.remove(activity);
         if (listener != null) activity.getWindow().getDecorView().getViewTreeObserver().removeOnGlobalLayoutListener(listener);
     }
@@ -466,16 +542,27 @@ final class PanelStyle implements Application.ActivityLifecycleCallbacks {
         return at[1] - origin[1] + y;
     }
 
+    /** Since when Maps, guiding, has shown no turn, or -1; and how long that lasts before its sheet shows. */
+    private long noTurnSince = -1;
+    private static final long NO_TURN_MS = 700;
+
     private void styleGuidanceLayout(View root, float density) {
         // Only in Wend's card, which shows the rest of the guidance: fullscreen, Maps keeps its own.
         GuidanceLayout.Mode mode = GuidanceState.guiding && topInset(root) == 0 ? GuidanceLayout.mode() : GuidanceLayout.Mode.STOCK;
         View card = seen.turnCard;
         // Nothing of a turn to show, as on arrival: Maps' own card and sheet say what it says then.
-        if (mode != GuidanceLayout.Mode.STOCK && (card == null || !card.isShown()
+        // Only once it has lasted: as guidance ends, the turn goes a moment before the guidance
+        // does, and Maps' own sheet would flash up for that moment.
+        boolean noTurn = mode != GuidanceLayout.Mode.STOCK && (card == null || !card.isShown()
                 || (GuidanceLayout.drawn(card, id(root, "maneuver_image")) == null
-                && GuidanceLayout.drawn(card, id(root, "top_cue_text")) == null))) {
-            mode = GuidanceLayout.Mode.STOCK;
+                && GuidanceLayout.drawn(card, id(root, "top_cue_text")) == null));
+        long now = android.os.SystemClock.uptimeMillis();
+        if (!noTurn) noTurnSince = -1;
+        else if (noTurnSince < 0) {
+            noTurnSince = now;
+            root.postDelayed(root::requestLayout, NO_TURN_MS + 16);
         }
+        if (noTurn && now - noTurnSince >= NO_TURN_MS) mode = GuidanceLayout.Mode.STOCK;
         if (guidanceLayout == null) {
             if (mode == GuidanceLayout.Mode.STOCK) return;
             ViewGroup content = root.findViewById(android.R.id.content);

@@ -85,6 +85,12 @@ final class WendGlass extends View {
         }
     }
 
+    /** Maps' sheet over the card's foot moved: the frost is cut at its edge again. */
+    static void edgeMoved() {
+        WendGlass glass = shown.get();
+        if (glass != null) glass.invalidate();
+    }
+
     @Override protected boolean verifyDrawable(Drawable who) { return who == shape || super.verifyDrawable(who); }
 
     @Override protected void onDraw(Canvas canvas) {
@@ -96,6 +102,10 @@ final class WendGlass extends View {
         getLocationInWindow(at);
         long t = SystemClock.uptimeMillis() - start;
         boolean moving = false;
+        // Wend's glass is behind Maps' own sheet: none of its frost shows below the sheet's edge.
+        int edge = PanelStyle.sheetEdge;
+        canvas.save();
+        if (edge >= 0) canvas.clipRect(0, 0, getWidth(), edge - at[1]);
         for (int i = 0; i + STRIDE <= now.length; i += STRIDE) {
             long delay = (long) now[i + 11], duration = Math.max(1, (long) now[i + 12]);
             float f = Math.max(0, Math.min(1, (t - delay) / (float) duration));
@@ -111,6 +121,7 @@ final class WendGlass extends View {
             MapFrost.draw(canvas, shape, path);
             canvas.restoreToCount(save);
         }
+        canvas.restore();
         if (moving) postInvalidateOnAnimation();
     }
 
