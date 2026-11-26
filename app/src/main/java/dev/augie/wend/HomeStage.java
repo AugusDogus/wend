@@ -243,8 +243,9 @@ final class HomeStage extends ViewGroup {
                 break;
             }
             case FUSED_HUG: {
-                // Three pieces of glass along the map's foot, each as wide as it needs: the trip and
-                // the pins from the start (the pins first with no route), the time at the end.
+                // Three pieces of glass along the map's foot, each as wide as it needs: the trip at
+                // the start and the time at the end, the pins midway between them, so the gaps either
+                // side match; with no route, the pins at the start.
                 int column = Math.round((w - 2 * m - g) * .3f), left = m + column + g;
                 place(media, m, m, m + column, h - m);
                 place(maps, left, m, w - m, h - m);
@@ -252,7 +253,7 @@ final class HomeStage extends ViewGroup {
                 if (routed) place(trip, start, y, start + tripWidth, y + bar);
                 else if (tripLeaving != null) placed.put(trip, new Rect(tripLeaving));
                 place(clockChip, end - clockWidth, y, end, y + bar);
-                int x = routed ? start + tripWidth + g : start, pins = dockView.pinsWidth();
+                int pins = dockView.pinsWidth(), x = routed ? (start + tripWidth + end - clockWidth - pins) / 2 : start;
                 place(dock, x, y, x + pins, y + bar);
                 break;
             }
