@@ -65,6 +65,30 @@ final class WindowMotion {
 
     private WindowMotion() { }
 
+    /**
+     * Where Maps' window shows now while Wend moves it: the crop's width and height in Maps'
+     * pixels, its progress (0 to 1, eased), and whether it grows (toward the screen). Null while
+     * the window stands still.
+     */
+    static final class Crop {
+        final float width, height, progress;
+        final boolean growing;
+
+        Crop(float width, float height, float progress, boolean growing) {
+            this.width = width;
+            this.height = height;
+            this.progress = progress;
+            this.growing = growing;
+        }
+    }
+
+    private static Crop crop;
+
+    static Crop crop() { return crop; }
+
+    /** Called each frame the crop is applied, as {@link WendRow} rides it too. Main thread. */
+    static Runnable followers;
+
     static void install(Application maps) {
         Handler main = new Handler(Looper.getMainLooper());
         maps.registerReceiver(new BroadcastReceiver() {
@@ -146,6 +170,7 @@ final class WindowMotion {
         if (root == null) return;
         int w = root.getWidth(), h = root.getHeight();
         float dx = 0, dyBottom = 0, dyTop = 0;
+        crop = null;
         // Told to wait for a start that never came: the motion was called off.
         if (moving && start < 0 && now - told > HOLD_MS) moving = false;
         if (moving) {
@@ -163,6 +188,7 @@ final class WindowMotion {
                 moving = false; // Maps has laid out at the new size (or will not): its own layout stands.
             } else {
                 float cropW = fromW + (toW - fromW) * p, cropH = fromH + (toH - fromH) * p;
+                crop = new Crop(cropW, cropH, p, (long) toW * toH > (long) fromW * fromH);
                 // Only while Maps is laid out larger than the window shows it.
                 if (cropW < w) dx = cropW - w;
                 if (cropH < h) dyBottom = cropH - h;
@@ -170,6 +196,7 @@ final class WindowMotion {
                 if (lastInset > 0 && h > smallest && cropH < h) dyTop = -lastInset * Math.min(1, (h - cropH) / (h - smallest));
             }
         }
+        if (followers != null) followers.run();
         for (Map.Entry<View, Integer> entry : anchored.entrySet()) {
             int at = entry.getValue();
             View view = entry.getKey();
