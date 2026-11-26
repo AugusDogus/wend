@@ -103,8 +103,9 @@ public final class MapsTrips extends ContentProvider {
     @Override public Bundle call(String method, String arg, Bundle extras) {
         boolean trip = "trip".equals(method), guidance = "guidance".equals(method), shields = "shields".equals(method),
                 stop = "stop".equals(method), speed = "speed".equals(method), card = "card".equals(method),
-                sheet = "sheet".equals(method);
-        if (!trip && !guidance && !shields && !stop && !speed && !card && !sheet) return null;
+                sheet = "sheet".equals(method), row = "row".equals(method), rowAsk = "rowAsk".equals(method),
+                rowHidden = "rowHidden".equals(method), open = "open".equals(method);
+        if (!trip && !guidance && !shields && !stop && !speed && !card && !sheet && !row && !rowAsk && !rowHidden && !open) return null;
         Context context = getContext();
         int caller = Binder.getCallingUid();
         String[] callers = context == null ? null : context.getPackageManager().getPackagesForUid(caller);
@@ -117,6 +118,20 @@ public final class MapsTrips extends ContentProvider {
             reported(arg, stops == null ? new String[0] : stops);
         }
         else if (stop) AgentTools.stopReported(extras);
+        // Hug's row, drawn in Maps by the module: whether it draws it, Wend's row for it as it
+        // starts, that it hid it for a move to the screen, and a tap on a pin.
+        else if (row) {
+            boolean drawn = extras != null && extras.getBoolean("drawn");
+            main.post(() -> MapsRow.reportedByMaps(context, drawn));
+        }
+        else if (rowAsk) return MapsRow.current();
+        else if (rowHidden) main.post(MapsRow::hiddenByMaps);
+        else if (open) {
+            if (arg != null && DockPins.isPackageName(arg)) {
+                main.post(() -> context.startActivity(new Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_HOME)
+                        .setClass(context, MainActivity.class).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK).putExtra(CarControls.OPEN_APP, arg)));
+            }
+        }
         else if (sheet) {
             int top = extras == null ? -1 : extras.getInt("top", -1);
             main.post(() -> MapsGuidance.sheetReportedByMaps(top));

@@ -15,7 +15,7 @@ import android.view.ViewGroup;
  * its own guidance.
  */
 @SuppressLint("ViewConstructor")
-final class HomeStage extends ViewGroup implements MapsGuidance.SheetListener {
+final class HomeStage extends ViewGroup implements MapsGuidance.SheetListener, MapsRow.Listener {
     enum Variant {
         NONE, HALFDOCK, RAIL, FUSED, FUSED_STRIP, FUSED_HUG, FUSED_CLOCK, CLUSTER, FULLBLEED, ONEBAR, GHOST, TIDE;
 
@@ -123,12 +123,17 @@ final class HomeStage extends ViewGroup implements MapsGuidance.SheetListener {
     @Override protected void onAttachedToWindow() {
         super.onAttachedToWindow();
         MapsGuidance.listenSheet(this);
+        MapsRow.listen(this);
     }
 
     @Override protected void onDetachedFromWindow() {
         MapsGuidance.stopSheet(this);
+        MapsRow.stop(this);
         super.onDetachedFromWindow();
     }
+
+    /** Maps began or stopped drawing Hug's row: Wend's own pieces go, or come back. */
+    @Override public void drawerChanged() { requestLayout(); }
 
     /** Maps' sheet over its card's foot moved: Wend's glass there is cut at its edge. */
     @Override public void changed(int top) {
@@ -255,6 +260,7 @@ final class HomeStage extends ViewGroup implements MapsGuidance.SheetListener {
     /** Takes the real panels back out, for Home's own layout. */
     void release() {
         placed.clear();
+        MapsRow.clear(getContext());
         tellGlass();
         dockView.shape(Dock.Shape.BAR);
         for (java.util.Map.Entry<View, android.graphics.drawable.Drawable> entry : backgrounds.entrySet()) {
@@ -328,11 +334,17 @@ final class HomeStage extends ViewGroup implements MapsGuidance.SheetListener {
                 place(media, m, m, m + column, h - m);
                 place(maps, left, m, w - m, h - m);
                 int y = h - m - m - bar, start = left + m, end = w - m - m, tripWidth = dp(150), clockWidth = dp(128);
-                if (routed) place(trip, start, y, start + tripWidth, y + bar);
+                int pins = dockView.pinsWidth(), x = (start + tripWidth + end - clockWidth - pins) / 2;
+                Rect tripAt = new Rect(start, y, start + tripWidth, y + bar), clockAt = new Rect(end - clockWidth, y, end, y + bar);
+                Rect pinsRouted = new Rect(x, y, x + pins, y + bar), pinsAlone = new Rect(start, y, start + pins, y + bar);
+                // Maps draws these in its own window, under its cards, when its module can.
+                MapsRow.tell(getContext(), new MapsRow.Row(w - m - left, h - 2 * m, inCard(tripAt, left, m), inCard(pinsRouted, left, m),
+                        inCard(pinsAlone, left, m), inCard(clockAt, left, m), dockView.pinnedPackages()));
+                if (MapsRow.drawnByMaps()) break;
+                if (routed) placed.put(trip, tripAt);
                 else if (tripLeaving != null) placed.put(trip, new Rect(tripLeaving));
-                place(clockChip, end - clockWidth, y, end, y + bar);
-                int pins = dockView.pinsWidth(), x = routed ? (start + tripWidth + end - clockWidth - pins) / 2 : start;
-                place(dock, x, y, x + pins, y + bar);
+                placed.put(clockChip, clockAt);
+                placed.put(dock, routed ? pinsRouted : pinsAlone);
                 break;
             }
             case FUSED_CLOCK: {
@@ -414,6 +426,7 @@ final class HomeStage extends ViewGroup implements MapsGuidance.SheetListener {
             }
             default:
         }
+        if (variant != Variant.FUSED_HUG) MapsRow.clear(getContext());
         // Out of sight but alive, when the smaller players show it.
         if (mediaHidden) placed.put(media, new Rect(0, 0, dp(300), dp(400)));
         // Where each shown child is drawn now, to move it on from there when the route changes.
@@ -549,6 +562,13 @@ final class HomeStage extends ViewGroup implements MapsGuidance.SheetListener {
 
     private float[] toldGlass;
 
+
+    /** {@code rect} in the map card's pixels from its top left, the card's at ({@code left}, {@code top}). */
+    private static Rect inCard(Rect rect, int left, int top) {
+        Rect in = new Rect(rect);
+        in.offset(-left, -top);
+        return in;
+    }
 
     private void place(View view, int left, int top, int right, int bottom) {
         placed.put(view, new Rect(left, top, right, bottom));

@@ -47,6 +47,19 @@ final class TripStops {
 
     private TripStops() { }
 
+    /** Set as this installs: ending the guidance from Wend's row in Maps goes the way Wend's ask does. */
+    private static Handler asks;
+    private static TripReporter reporting;
+    private static MapsNavigation found;
+    private static String notFound;
+
+    /** Ends Maps' guidance, as {@link #END} does, telling Wend the outcome; for Wend's row in Maps. */
+    static void endGuidance() {
+        Handler worker = asks;
+        if (worker == null) return;
+        worker.post(() -> reporting.tellWend("stop", null, answer(found, notFound, new Intent(END))));
+    }
+
     /**
      * @param navigation Maps' navigation, or null if it was not found in this Maps, which this
      *     then says to each ask
@@ -57,6 +70,10 @@ final class TripStops {
         HandlerThread thread = new HandlerThread("wend-maps-bridge-stops");
         thread.start();
         Handler worker = new Handler(thread.getLooper());
+        reporting = reporter;
+        found = navigation;
+        notFound = why;
+        asks = worker;
         IntentFilter asks = new IntentFilter(ADD);
         asks.addAction(REMOVE);
         asks.addAction(END);

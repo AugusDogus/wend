@@ -49,6 +49,7 @@ final class TripReporter {
     private final Context maps;
     private final File directory;
     private final Handler worker;
+    private final Handler main = new Handler(android.os.Looper.getMainLooper());
     private final FileObserver observer;
     /** Touched on the worker thread only. */
     private boolean failureLogged;
@@ -91,6 +92,8 @@ final class TripReporter {
         catch (RuntimeException error) { Log.w(MapsBridge.TAG, "Could not listen for Wend's glass over Maps' card; it shows the map unfrosted", error); }
         try { WindowMotion.install(maps); }
         catch (RuntimeException error) { Log.w(MapsBridge.TAG, "Maps' glass will not follow its window as Wend resizes it", error); }
+        try { WendRow.install(maps, reporter); }
+        catch (RuntimeException error) { Log.w(MapsBridge.TAG, "Could not listen for Wend's row; Wend draws its own over Maps' card", error); }
         try { PanelStyle.install(maps); }
         catch (RuntimeException | LinkageError error) {
             Log.w(MapsBridge.TAG, "Maps' panel was not fitted to Wend's card; Maps keeps its own layout", error);
@@ -149,6 +152,11 @@ final class TripReporter {
     static synchronized TripReporter current() { return started; }
 
     void tellWend(String method, String argument, Bundle extras) {
+        // Wend's row in Maps shows the trip Wend's would, from the same report.
+        if ("guidance".equals(method) && extras != null) {
+            Bundle copy = new Bundle(extras);
+            main.post(() -> WendRow.guidanceReported(copy));
+        }
         worker.post(() -> {
             // An unstable connection: Android kills an app that holds a stable one to a provider
             // whose process dies, which would take Maps down with every death of Wend.
@@ -162,6 +170,21 @@ final class TripReporter {
                 failureLogged = true;
                 Log.w(MapsBridge.TAG, "Could not tell Wend Maps' " + method + "; Wend works as without this module."
                         + " Logged once until a report gets through", error);
+            }
+        });
+    }
+
+    /**
+     * Calls {@code method} on Wend's provider from this reporter's thread and hands its answer,
+     * which may be null, to {@code answer} there; nothing when Wend cannot be reached.
+     */
+    void askWend(String method, java.util.function.Consumer<Bundle> answer) {
+        worker.post(() -> {
+            try (ContentProviderClient wend = maps.getContentResolver().acquireUnstableContentProviderClient(WEND)) {
+                if (wend == null) throw new IllegalStateException("No provider " + WEND);
+                answer.accept(wend.call(method, null, null));
+            } catch (RemoteException | RuntimeException error) {
+                Log.w(MapsBridge.TAG, "Could not ask Wend for its " + method + "; Wend tells it again as it lays out", error);
             }
         });
     }

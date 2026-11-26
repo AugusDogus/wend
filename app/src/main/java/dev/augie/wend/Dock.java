@@ -158,6 +158,9 @@ final class Dock extends FrameLayout implements AppCatalog.Listener {
         return time;
     }
 
+    /** The pinned apps, in order. */
+    java.util.List<String> pinnedPackages() { return pins.packages(); }
+
     /** PROTOTYPE: how wide the bar is as {@link Shape#PINS}, hugging its pins. */
     int pinsWidth() {
         int n = Math.max(1, slots.getChildCount()), space = Ui.dp(getContext(), Ui.SPACE_DP);
