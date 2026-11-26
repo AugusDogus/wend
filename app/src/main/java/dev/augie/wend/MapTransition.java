@@ -18,7 +18,7 @@ import android.view.animation.AnimationUtils;
 
 /** Brief, in-memory visual bridge while the real Maps task changes displays once. */
 final class MapTransition {
-    private enum Completion { CROSSFADE, HELD_CROSSFADE, HANDOFF }
+    private enum Completion { CROSSFADE, HELD_CROSSFADE, HANDOFF, REVEAL }
     private enum Phase { PENDING, WAITING_FOR_FRAME, REVEALING, DISPOSED }
     /** Waiting for Maps' frame after a move under this cover. */
     private static final int FRAME_MS = 900;
@@ -87,10 +87,11 @@ final class MapTransition {
     void hold(Runnable moveTask) { prepare(true, moveTask, Completion.HANDOFF, () -> { }, null); }
 
     /**
-     * Keep the final cropped frame still while Maps lays out, then crossfade to it, so Maps'
-     * controls change to their new places as one dissolve rather than all in one frame.
+     * Keep the final cropped frame still while Maps lays out, then remove it in one frame. Maps
+     * is styled for the card through the whole return already, so its controls stand where the
+     * card has them; only its map recenters at the new size, which a crossfade would show twice.
      */
-    void settle(Runnable moveTask) { prepare(false, moveTask, Completion.CROSSFADE, () -> { }, null); }
+    void settle(Runnable moveTask) { prepare(false, moveTask, Completion.REVEAL, () -> { }, null); }
 
     /**
      * Maps has moved: keep the frozen frame until Maps shows its new size, which it usually
@@ -265,7 +266,7 @@ final class MapTransition {
 
         private void reveal() {
             if (phase != Phase.WAITING_FOR_FRAME) return;
-            if (completion == Completion.HANDOFF) { cancel(); return; }
+            if (completion == Completion.HANDOFF || completion == Completion.REVEAL) { cancel(); return; }
             phase = Phase.REVEALING;
             removeCallbacks(deadline);
             if (frame != null) frame.close();
