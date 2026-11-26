@@ -45,7 +45,7 @@ final class GuidanceCard extends View implements MapsGuidance.Listener, MapsGuid
         density = context.getResources().getDisplayMetrics().density;
         sp = context.getResources().getDisplayMetrics().scaledDensity;
         int radius = shape == Shape.PANEL ? Ui.CARD_RADIUS_DP : shape == Shape.TILE ? Ui.INNER_RADIUS_DP : 22;
-        setBackground(new SquircleDrawable(overMap ? 0xE60B0D1E : Ui.GLASS, Ui.dp(context, radius))
+        setBackground(new SquircleDrawable(Ui.GLASS, Ui.dp(context, radius))
                 .edge(Ui.GLASS_EDGE, Math.max(1, Ui.dp(context, 1) / 2f)));
         for (TextPaint paint : new TextPaint[]{big, body, small, green}) paint.setColor(Ui.TEXT);
         big.setTypeface(Ui.medium());

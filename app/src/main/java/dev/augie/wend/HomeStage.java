@@ -3,6 +3,7 @@ package dev.augie.wend;
 import android.annotation.SuppressLint;
 import android.content.Context;
 import android.graphics.Rect;
+import android.graphics.RectF;
 import android.view.View;
 import android.view.ViewGroup;
 
@@ -42,8 +43,19 @@ final class HomeStage extends ViewGroup {
     private Rect tripLeaving;
     private static final android.animation.TimeInterpolator MOVE = new android.view.animation.PathInterpolator(0.65f, 0, 0.35f, 1),
             EASE_OUT = new android.view.animation.PathInterpolator(0.23f, 1, 0.32f, 1);
-    private static final int MOVE_MS = 260, ENTER_DELAY_MS = 60, LEAVE_MS = 160;
+    /** The trip grows in once the pins have mostly left its place: a stagger, not a crossing. */
+    private static final int MOVE_MS = 260, ENTER_DELAY_MS = 150, ENTER_MS = 200, LEAVE_MS = 160;
+    /** Moves wait this long, so Maps' module has heard of them before they start (as MapsWindowMotion's). */
+    private static final int LEAD_MS = (int) MapsWindowMotion.LEAD_MS;
     private final java.util.Map<View, float[]> before = new java.util.HashMap<>();
+    /**
+     * How each piece of glass over the map last began to move, for Maps' module to move the frost
+     * under it alike: from (l, t, r, b) to (l, t, r, b), from and to opacity, delay, duration, curve
+     * (0 {@link #MOVE}, 1 {@link #EASE_OUT}), all in this view's pixels and unscaled ms, and when
+     * (uptime ms). A piece with none, or one that has since been put elsewhere, stands still.
+     */
+    private final java.util.Map<View, float[]> glassMotion = new java.util.HashMap<>();
+    private final java.util.Map<View, Long> glassSince = new java.util.HashMap<>();
     private Variant variant = Variant.NONE;
     private Tide tide = Tide.CRUISE;
     /** Where each child goes this pass; children left out are gone (the media panel only out of sight). */
@@ -57,7 +69,7 @@ final class HomeStage extends ViewGroup {
         this.dock = dock;
         this.dockView = dock;
         barGlass = new View(context);
-        barGlass.setBackground(Ui.glass(context, 0xE60B0D1E));
+        barGlass.setBackground(Ui.glass(context));
         addView(barGlass);
         mini = new MiniPlayer(context, media, 76, Ui.CARD_RADIUS_DP, false);
         pill = new MiniPlayer(context, media, 64, Ui.CARD_RADIUS_DP, true);
@@ -75,6 +87,12 @@ final class HomeStage extends ViewGroup {
             routed = now;
             routeChanged = android.animation.ValueAnimator.areAnimatorsEnabled() && isLaidOut();
             if (!now && routeChanged && trip.getVisibility() == VISIBLE) leave();
+            if (now && tripLeaving != null) {
+                // Back before it was gone: it eases back from where its fade is (moveIn).
+                trip.animate().cancel();
+                tripLeaving = null;
+                trip.hold(false);
+            }
             requestLayout();
         };
     }
@@ -87,7 +105,10 @@ final class HomeStage extends ViewGroup {
         trip.hold(true);
         trip.setPivotX(0);
         trip.setPivotY(trip.getHeight() / 2f);
-        trip.animate().alpha(0).scaleX(.96f).scaleY(.96f).setStartDelay(0).setDuration(LEAVE_MS).setInterpolator(EASE_OUT)
+        RectF small = shrunk(tripLeaving);
+        moves(trip, new float[]{tripLeaving.left, tripLeaving.top, tripLeaving.right, tripLeaving.bottom,
+                small.left, small.top, small.right, small.bottom, trip.getAlpha(), 0, LEAD_MS, LEAVE_MS, 1});
+        trip.animate().alpha(0).scaleX(.96f).scaleY(.96f).setStartDelay(LEAD_MS).setDuration(LEAVE_MS).setInterpolator(EASE_OUT)
                 .withEndAction(() -> {
                     tripLeaving = null;
                     trip.hold(false);
@@ -100,7 +121,7 @@ final class HomeStage extends ViewGroup {
 
     private static View clockIn(Context context, View clock, boolean glass) {
         android.widget.FrameLayout holder = new android.widget.FrameLayout(context);
-        if (glass) holder.setBackground(Ui.glass(context, 0xE60B0D1E));
+        if (glass) holder.setBackground(Ui.glass(context));
         holder.addView(clock, new android.widget.FrameLayout.LayoutParams(-2, -2, android.view.Gravity.CENTER));
         return holder;
     }
@@ -134,6 +155,8 @@ final class HomeStage extends ViewGroup {
 
     /** Takes the real panels back out, for Home's own layout. */
     void release() {
+        placed.clear();
+        tellGlass();
         dockView.shape(Dock.Shape.BAR);
         for (java.util.Map.Entry<View, android.graphics.drawable.Drawable> entry : backgrounds.entrySet()) {
             entry.getKey().setBackground(entry.getValue());
@@ -314,6 +337,7 @@ final class HomeStage extends ViewGroup {
             routeChanged = false;
             for (java.util.Map.Entry<View, Rect> entry : placed.entrySet()) moveIn(entry.getKey(), entry.getValue());
         }
+        tellGlass();
     }
 
     /**
@@ -329,17 +353,102 @@ final class HomeStage extends ViewGroup {
             child.setAlpha(0);
             child.setScaleX(.96f);
             child.setScaleY(.96f);
-            child.animate().alpha(1).scaleX(1).scaleY(1).setStartDelay(ENTER_DELAY_MS).setDuration(MOVE_MS)
+            child.animate().alpha(1).scaleX(1).scaleY(1).setStartDelay(LEAD_MS + ENTER_DELAY_MS).setDuration(ENTER_MS)
                     .setInterpolator(EASE_OUT).withEndAction(null);
+            RectF small = shrunk(rect);
+            moves(child, new float[]{small.left, small.top, small.right, small.bottom, rect.left, rect.top, rect.right, rect.bottom,
+                    0, 1, LEAD_MS + ENTER_DELAY_MS, ENTER_MS, 1});
             return;
         }
         float dx = was[0] - rect.left, dy = was[1] - rect.top;
-        if (dx == 0 && dy == 0) return;
+        // Partly faded out (the trip, its route back before it was gone), it comes back too.
+        float scale = child.getScaleX();
+        boolean faded = child.getAlpha() < 1 || scale < 1;
+        if (dx == 0 && dy == 0 && !faded) return;
         child.setTranslationX(dx);
         child.setTranslationY(dy);
-        child.animate().translationX(0).translationY(0).setStartDelay(0).setDuration(MOVE_MS).setInterpolator(MOVE)
-                .withEndAction(null);
+        child.animate().translationX(0).translationY(0).alpha(1).scaleX(1).scaleY(1).setStartDelay(LEAD_MS).setDuration(MOVE_MS)
+                .setInterpolator(MOVE).withEndAction(null);
+        // Where it shows now: scaled about its left edge's middle.
+        float top = was[1] + rect.height() * (1 - scale) / 2;
+        moves(child, new float[]{was[0], top, was[0] + rect.width() * scale, top + rect.height() * scale, rect.left, rect.top, rect.right, rect.bottom,
+                child.getAlpha(), 1, LEAD_MS, MOVE_MS, 0});
     }
+
+    private void moves(View piece, float[] motion) {
+        glassMotion.put(piece, motion);
+        glassSince.put(piece, android.view.animation.AnimationUtils.currentAnimationTimeMillis());
+    }
+
+    /** {@code rect} at 96%, about its left edge's middle, as a piece growing in or fading out is. */
+    private static RectF shrunk(Rect rect) {
+        float w = rect.width() * .96f, h = rect.height() * .96f, cy = rect.exactCenterY();
+        return new RectF(rect.left, cy - h / 2, rect.left + w, cy + h / 2);
+    }
+
+    /**
+     * Tells Maps' module where Wend's glass lies over the map, and how it moves, so it draws the
+     * frosted map under each piece ({@code WendGlass} in the module): in the map card's pixels from
+     * its top left. Unchanged, it is not told again.
+     */
+    private void tellGlass() {
+        Rect map = placed.get(maps);
+        java.util.List<float[]> pieces = new java.util.ArrayList<>();
+        long now = android.view.animation.AnimationUtils.currentAnimationTimeMillis();
+        float scale = android.animation.ValueAnimator.getDurationScale();
+        if (map != null && variant != Variant.NONE && getVisibility() == VISIBLE) {
+            for (int i = 0; i < getChildCount(); i++) {
+                View piece = getChildAt(i);
+                Rect rect = placed.get(piece);
+                if (piece == maps || piece == media || rect == null || piece.getVisibility() != VISIBLE
+                        || !(piece.getBackground() instanceof SquircleDrawable) || !Rect.intersects(rect, map)) {
+                    glassMotion.remove(piece);
+                    continue;
+                }
+                float[] motion = glassMotion.get(piece);
+                // A motion that ended elsewhere than the piece is now is over.
+                if (motion != null && !(motion[4] == rect.left && motion[5] == rect.top && motion[6] == rect.right && motion[7] == rect.bottom)
+                        && !(piece == trip && tripLeaving != null)) {
+                    glassMotion.remove(piece);
+                    motion = null;
+                }
+                float[] told = new float[14];
+                if (motion == null) {
+                    told[0] = told[4] = rect.left;
+                    told[1] = told[5] = rect.top;
+                    told[2] = told[6] = rect.right;
+                    told[3] = told[7] = rect.bottom;
+                    told[8] = told[9] = 1;
+                    told[12] = 1;
+                } else {
+                    System.arraycopy(motion, 0, told, 0, 10);
+                    long since = glassSince.containsKey(piece) ? glassSince.get(piece) : now;
+                    told[11] = motion[10] * scale - (now - since);
+                    told[12] = motion[11] * scale;
+                    told[13] = motion[12];
+                    // Over, it stands where it ended.
+                    if (told[11] + told[12] <= 0) {
+                        System.arraycopy(told, 4, told, 0, 4);
+                        told[8] = told[9];
+                        told[11] = 0;
+                        told[12] = 1;
+                    }
+                }
+                for (int k = 0; k < 8; k++) told[k] -= k % 2 == 0 ? map.left : map.top;
+                told[10] = ((SquircleDrawable) piece.getBackground()).radius();
+                pieces.add(told);
+            }
+        }
+        float[] all = new float[pieces.size() * 14];
+        for (int k = 0; k < pieces.size(); k++) System.arraycopy(pieces.get(k), 0, all, k * 14, 14);
+        if (java.util.Arrays.equals(all, toldGlass)) return;
+        toldGlass = all;
+        getContext().sendBroadcast(new android.content.Intent("dev.augie.wend.mapsbridge.GLASS").setPackage(EmbeddedMaps.PACKAGE)
+                .putExtra("pieces", all).putExtra("start", android.os.SystemClock.uptimeMillis()));
+    }
+
+    private float[] toldGlass;
+
 
     private void place(View view, int left, int top, int right, int bottom) {
         placed.put(view, new Rect(left, top, right, bottom));

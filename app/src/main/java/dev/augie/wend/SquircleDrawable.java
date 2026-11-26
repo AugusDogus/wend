@@ -36,6 +36,9 @@ final class SquircleDrawable extends Drawable {
         edge.setColor(0); // No edge unless asked: a new Paint is black.
     }
 
+    /** The largest corner radius, in pixels. */
+    float radius() { return Math.max(Math.max(radii[0], radii[1]), Math.max(radii[2], radii[3])); }
+
     /** A hairline along the shape, as on glass. */
     SquircleDrawable edge(int color, float width) {
         edge.setColor(color);

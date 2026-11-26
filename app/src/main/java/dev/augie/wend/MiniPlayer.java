@@ -31,7 +31,7 @@ final class MiniPlayer extends LinearLayout {
         setOrientation(HORIZONTAL);
         setGravity(Gravity.CENTER_VERTICAL);
         setPadding(space, space, space, space);
-        setBackground(Ui.glass(context, overMap ? 0xE60B0D1E : Ui.GLASS));
+        setBackground(Ui.glass(context));
         int side = Ui.dp(context, height - 2 * Ui.SPACE_DP);
         art = new ImageView(context);
         art.setScaleType(ImageView.ScaleType.CENTER_CROP);
