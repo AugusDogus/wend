@@ -45,6 +45,11 @@ final class HomeStage extends ViewGroup {
             EASE_OUT = new android.view.animation.PathInterpolator(0.23f, 1, 0.32f, 1);
     /** The trip grows in once the pins have mostly left its place: a stagger, not a crossing. */
     private static final int MOVE_MS = 260, ENTER_DELAY_MS = 150, ENTER_MS = 200, LEAVE_MS = 160;
+    /** How long the trip asks "End route" before it shows the trip again. */
+    private static final int ASK_MS = 4000;
+    private final Runnable stopAsking = this::showTrip;
+
+    private void showTrip() { trip.askToEnd(false); }
     /** Moves wait this long, so Maps' module has heard of them before they start (as MapsWindowMotion's). */
     private static final int LEAD_MS = (int) MapsWindowMotion.LEAD_MS;
     private final java.util.Map<View, float[]> before = new java.util.HashMap<>();
@@ -81,11 +86,27 @@ final class HomeStage extends ViewGroup {
         bigClock = clockIn(context, Dock.clock(context, 44, 15), false);
         for (View piece : new View[]{mini, pill, panel, tile, chip, trip, clockChip, bigClock}) addView(piece);
         chip.changed = this::guidanceChanged;
+        // A tap on the trip asks "End route"; a second, while it asks, ends Maps' guidance.
+        trip.setForeground(Ui.ripple(context, Ui.CARD_RADIUS_DP));
+        trip.setOnClickListener(view -> {
+            removeCallbacks(stopAsking);
+            if (trip.askingToEnd()) {
+                trip.askToEnd(false);
+                getContext().sendBroadcast(new android.content.Intent(AgentTools.END_NAVIGATION).setPackage(EmbeddedMaps.PACKAGE));
+                return;
+            }
+            trip.askToEnd(true);
+            postDelayed(stopAsking, ASK_MS);
+        });
         trip.changed = () -> {
             boolean now = trip.card() != null;
             if (now == routed) return;
             routed = now;
             routeChanged = android.animation.ValueAnimator.areAnimatorsEnabled() && isLaidOut();
+            if (!now) {
+                removeCallbacks(stopAsking);
+                if (trip.askingToEnd()) trip.askToEnd(false);
+            }
             if (!now && routeChanged && trip.getVisibility() == VISIBLE) leave();
             if (now && tripLeaving != null) {
                 // Back before it was gone: it eases back from where its fade is (moveIn).

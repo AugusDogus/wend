@@ -44,7 +44,7 @@ final class GuidanceCard extends View implements MapsGuidance.Listener, MapsGuid
         this.shape = shape;
         density = context.getResources().getDisplayMetrics().density;
         sp = context.getResources().getDisplayMetrics().scaledDensity;
-        int radius = shape == Shape.PANEL ? Ui.CARD_RADIUS_DP : shape == Shape.TILE ? Ui.INNER_RADIUS_DP : 22;
+        int radius = shape == Shape.PANEL || shape == Shape.TRIP ? Ui.CARD_RADIUS_DP : shape == Shape.TILE ? Ui.INNER_RADIUS_DP : 22;
         setBackground(new SquircleDrawable(Ui.GLASS, Ui.dp(context, radius))
                 .edge(Ui.GLASS_EDGE, Math.max(1, Ui.dp(context, 1) / 2f)));
         for (TextPaint paint : new TextPaint[]{big, body, small, green}) paint.setColor(Ui.TEXT);
@@ -60,6 +60,32 @@ final class GuidanceCard extends View implements MapsGuidance.Listener, MapsGuid
     }
 
     NavigationCard card() { return card; }
+
+    /** How far the trip shows "End route" instead of itself: 0 the trip, 1 the question. */
+    private float ending;
+    private android.animation.ValueAnimator endingMotion;
+    private final TextPaint red = new TextPaint(Paint.ANTI_ALIAS_FLAG);
+
+    /** Shows, or stops showing, "End route" in place of the trip, crossfading. */
+    void askToEnd(boolean ask) {
+        if (endingMotion != null) endingMotion.cancel();
+        float to = ask ? 1 : 0;
+        setContentDescription(ask ? "End route" : null);
+        if (!android.animation.ValueAnimator.areAnimatorsEnabled()) {
+            ending = to;
+            invalidate();
+            return;
+        }
+        endingMotion = android.animation.ValueAnimator.ofFloat(ending, to).setDuration(160);
+        endingMotion.setInterpolator(new android.view.animation.PathInterpolator(0.23f, 1, 0.32f, 1));
+        endingMotion.addUpdateListener(motion -> {
+            ending = (float) motion.getAnimatedValue();
+            invalidate();
+        });
+        endingMotion.start();
+    }
+
+    boolean askingToEnd() { return ending > .5f; }
 
     /** Keeps drawing the guidance Maps last gave after it ends, or stops; for a card fading out. */
     void hold(boolean keep) {
@@ -116,7 +142,23 @@ final class GuidanceCard extends View implements MapsGuidance.Listener, MapsGuid
             case PANEL: panel(canvas, w, h, pad + 8 * density); break;
             case TILE: tile(canvas, w, h, pad); break;
             case CHIP: chip(canvas, w, h, pad); break;
-            case TRIP: trip(canvas, pad, w - pad, h / 2f, true); break;
+            case TRIP: {
+                // The trip, crossfading to "End route" while the driver is asked.
+                if (ending < 1) {
+                    int save = ending > 0 ? canvas.saveLayerAlpha(0, 0, w, h, Math.round((1 - ending) * 255)) : canvas.save();
+                    trip(canvas, pad, w - pad, h / 2f, true);
+                    canvas.restoreToCount(save);
+                }
+                if (ending > 0) {
+                    red.setTypeface(Ui.medium());
+                    red.setColor(0xFFF28B82);
+                    red.setTextSize(20 * sp);
+                    red.setAlpha(Math.round(ending * 255));
+                    String end = "End route";
+                    canvas.drawText(end, (w - red.measureText(end)) / 2, h / 2f - (red.descent() + red.ascent()) / 2, red);
+                }
+                break;
+            }
             default:
         }
     }
