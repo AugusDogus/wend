@@ -6,8 +6,9 @@ import android.graphics.Canvas;
 import android.view.View;
 
 /**
- * The media card's picture: a square as big as its box allows, centered, with the card's inner
- * corners. It shows the track's art or, with none, a music note on a faint tile, so the card keeps
+ * The media card's picture, with the card's inner corners: a square centered in a box wider than
+ * tall; in a taller box, as wide as the box and on its top edge, so the card's padding above it is
+ * the same as beside it, and up to a quarter taller than wide (the art cropped to fill it). It shows the track's art or, with none, a music note on a faint tile, so the card keeps
  * its shape and the music app is named once, by the button under it.
  */
 final class MediaArt extends View {
@@ -31,18 +32,22 @@ final class MediaArt extends View {
     }
 
     @Override protected void onDraw(Canvas canvas) {
-        int side = Math.min(getWidth(), getHeight());
+        int w = getWidth(), h = getHeight(), side = Math.min(w, h);
         if (side <= 0) return;
-        int left = (getWidth() - side) / 2, top = (getHeight() - side) / 2;
+        int left = (w - side) / 2, top = 0, width = side, height = side;
+        if (h > w) {
+            left = 0;
+            height = Math.min(h, Math.round(w * 1.25f));
+        }
         if (picture != null) {
-            picture.setBounds(left, top, left + side, top + side);
+            picture.setBounds(left, top, left + width, top + height);
             picture.draw(canvas);
             return;
         }
-        tile.setBounds(left, top, left + side, top + side);
+        tile.setBounds(left, top, left + width, top + height);
         tile.draw(canvas);
-        int glyph = Math.round(side * .36f);
-        note.setBounds(left + (side - glyph) / 2, top + (side - glyph) / 2, left + (side + glyph) / 2, top + (side + glyph) / 2);
+        int glyph = Math.round(side * .36f), cx = left + width / 2, cy = top + height / 2;
+        note.setBounds(cx - glyph / 2, cy - glyph / 2, cx + glyph / 2, cy + glyph / 2);
         note.draw(canvas);
     }
 }
