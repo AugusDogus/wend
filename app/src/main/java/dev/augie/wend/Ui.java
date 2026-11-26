@@ -193,7 +193,13 @@ final class Ui {
         }
 
         @Override public void draw(Canvas canvas) {
-            canvas.save();
+            // A see-through glyph is drawn opaque into a layer that is then made see-through, so
+            // where its shapes overlap (a note's stem on its head) it is no darker than elsewhere.
+            int alpha = paint.getAlpha();
+            if (alpha < 255) {
+                canvas.saveLayerAlpha(getBounds().left, getBounds().top, getBounds().right, getBounds().bottom, alpha);
+                paint.setAlpha(255);
+            } else canvas.save();
             float size = Math.min(getBounds().width(), getBounds().height());
             canvas.translate(getBounds().centerX() - size / 2, getBounds().centerY() - size / 2);
             canvas.scale(size / 24, size / 24);
@@ -298,6 +304,7 @@ final class Ui {
                 }
             }
             canvas.restore();
+            paint.setAlpha(alpha);
         }
 
         private void polyline(Canvas canvas, float a, float b, float c, float d, float e, float f) {
