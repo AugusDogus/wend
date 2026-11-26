@@ -211,6 +211,7 @@ final class PanelStyle implements Application.ActivityLifecycleCallbacks {
             styleNavigation(root, space, density);
             styleRoundButtons(root, space, density);
             styleGuidanceLayout(root, density);
+            WendGlass.attach(root);
             // The map buttons (layers, compass, directions, location) go: the card is the map alone.
             hide(root, "map_controls_container");
             hide(root, "on_map_secondary_action_button_container");

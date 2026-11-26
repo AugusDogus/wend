@@ -87,6 +87,8 @@ final class TripReporter {
         }, new IntentFilter(ASK), ASKERS, reporter.worker);
         reporter.observer.startWatching();
         reporter.shields = ShieldReporter.install(reporter);
+        try { WendGlass.install(maps); }
+        catch (RuntimeException error) { Log.w(MapsBridge.TAG, "Could not listen for Wend's glass over Maps' card; it shows the map unfrosted", error); }
         try { WindowMotion.install(maps); }
         catch (RuntimeException error) { Log.w(MapsBridge.TAG, "Maps' glass will not follow its window as Wend resizes it", error); }
         try { PanelStyle.install(maps); }
