@@ -303,6 +303,7 @@ final class EmbeddedMaps extends MapPanel {
         // A launch has no task yet.
         if (state != State.READY || launching || !mapsGone("after task " + taskId + " was destroyed")) return;
         MapsGuidance.mapsGone();
+        MapsRow.mapsGone();
         cancelTakeover();
         cancelPendingFloat();
         // A message already says Maps closed and offers Open Maps: nothing reopens under it.
@@ -763,8 +764,13 @@ final class EmbeddedMaps extends MapPanel {
                         if (displayId == 0) motion.expand(move, covering);
                         else motion.returnHome(existing.id, move);
                     } else transition.move(displayId == 0, () -> {
-                        move.run();
-                        if (displayId == 0) transition.conceal(covering.starting());
+                        Runnable moving = () -> {
+                            move.run();
+                            if (displayId == 0) transition.conceal(covering.starting());
+                        };
+                        // No frame of Maps on the screen shows Hug's row, which Maps may draw: hidden first.
+                        if (displayId == 0) MapsRow.hideThen(getContext(), moving);
+                        else moving.run();
                     });
                 } else {
                     if (existing.windowingMode != 1 || displayId == 0) tasks.move(existing, displayId);

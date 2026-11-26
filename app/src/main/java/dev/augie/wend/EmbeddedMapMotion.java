@@ -41,7 +41,16 @@ final class EmbeddedMapMotion {
     void expand(Runnable move, MapPanel.Covering covering) {
         cancel();
         this.covering = covering;
-        if (!ValueAnimator.areAnimatorsEnabled() || !panel.isLaidOut()) { move.run(); covering(); return; }
+        if (!ValueAnimator.areAnimatorsEnabled() || !panel.isLaidOut()) {
+            // No frame of Maps on the screen shows Hug's row, which Maps may draw: hidden first.
+            int request = generation;
+            MapsRow.hideThen(panel.getContext(), () -> {
+                if (request != generation) { MapsRow.show(panel.getContext()); return; }
+                move.run();
+                covering();
+            });
+            return;
+        }
         phase = Phase.PREPARING;
         // Maps' glass keeps to the card's edges as Maps lays out fullscreen behind the cover.
         MapsWindowMotion.prepare(panel.getContext(), panel.getWidth(), panel.getHeight(), screen.x, screen.y);
@@ -75,7 +84,11 @@ final class EmbeddedMapMotion {
                         covering();
                     }, () -> MapsWindowMotion.start(panel.getContext(), panel.getWidth(), panel.getHeight(),
                             screen.x, screen.y, SurfaceExpansion.DURATION_MS, SurfaceExpansion.CURVE),
-                    () -> finish(move));
+                    // Grown, Maps has faded Hug's row out already: it moves at once.
+                    () -> {
+                        stopWaiting();
+                        moved(move);
+                    });
         } catch (ReflectiveOperationException | RuntimeException error) {
             Log.w("WendMap", "Embedded map surface animation unavailable; opening directly", error);
             finish(move);
@@ -84,6 +97,16 @@ final class EmbeddedMapMotion {
 
     private void finish(Runnable move) {
         stopWaiting();
+        phase = Phase.EXPANDING;
+        // Under the cover or the grown window, Maps hides Hug's row, if it draws it, before it moves.
+        int request = generation;
+        MapsRow.hideThen(panel.getContext(), () -> {
+            if (request != generation) { MapsRow.show(panel.getContext()); return; }
+            moved(move);
+        });
+    }
+
+    private void moved(Runnable move) {
         phase = Phase.IDLE;
         move.run();
         // A slow expansion signals only after the blocking task move, so motion that starts
