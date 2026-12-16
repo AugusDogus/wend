@@ -21,7 +21,8 @@ final class AppDrawer implements AppCatalog.Listener {
     private final BottomSheet sheet;
     private final AppBrowser browser;
 
-    AppDrawer(Activity activity, AppCatalog catalog, LauncherSettings settings, FrostedBackdrop backdrop) {
+    /** @param openSettings runs from the Settings button in the drawer's header, for Hug, whose dock has none */
+    AppDrawer(Activity activity, AppCatalog catalog, LauncherSettings settings, FrostedBackdrop backdrop, Runnable openSettings) {
         long started = SystemClock.uptimeMillis();
         this.catalog = catalog;
         this.settings = settings;
@@ -38,6 +39,12 @@ final class AppDrawer implements AppCatalog.Listener {
         FrameLayout.LayoutParams searchLayout = new FrameLayout.LayoutParams(-1, -1);
         searchLayout.setMargins(inset, 0, inset, 0);
         header.addView(browser.search(), searchLayout);
+        // PROTOTYPE: Settings in the right inset, as Hug's dock has no Settings button.
+        int button = Ui.dp(activity, 48);
+        header.addView(Ui.iconButton(activity, Ui.Icon.SETTINGS, "Settings", () -> {
+            dismiss();
+            openSettings.run();
+        }), new FrameLayout.LayoutParams(button, button, android.view.Gravity.END | android.view.Gravity.CENTER_VERTICAL));
         sheet = new BottomSheet(activity, backdrop, SheetGlass.Density.LIGHT, "App drawer", header,
                 browser.body(), browser::reset);
         catalog.addListener(this);

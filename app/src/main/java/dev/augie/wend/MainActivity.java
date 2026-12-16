@@ -97,7 +97,7 @@ public final class MainActivity extends Activity {
         setContentView(screen);
         // Build the sheets and their tiles when the launcher is idle, not on the first tap.
         Looper.myQueue().addIdleHandler(() -> {
-            if (drawer == null && !isDestroyed()) drawer = new AppDrawer(this, AppCatalog.get(this), settings, backdrop);
+            if (drawer == null && !isDestroyed()) drawer = new AppDrawer(this, AppCatalog.get(this), settings, backdrop, this::showSettings);
             return false;
         });
         Looper.myQueue().addIdleHandler(() -> {
@@ -258,7 +258,7 @@ public final class MainActivity extends Activity {
     }
 
     private AppDrawer drawer() {
-        if (drawer == null) drawer = new AppDrawer(this, AppCatalog.get(this), settings, backdrop);
+        if (drawer == null) drawer = new AppDrawer(this, AppCatalog.get(this), settings, backdrop, this::showSettings);
         return drawer;
     }
 
