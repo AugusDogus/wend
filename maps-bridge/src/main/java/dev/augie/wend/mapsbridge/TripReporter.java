@@ -100,6 +100,8 @@ final class TripReporter {
         }
         try { SponsoredResults.install(maps); }
         catch (RuntimeException error) { Log.w(MapsBridge.TAG, "Maps' sponsored search results will show", error); }
+        try { ListStart.install(maps); }
+        catch (RuntimeException | LinkageError error) { Log.w(MapsBridge.TAG, "Maps' search results get no Start", error); }
         try { reporter.card = TurnCardEdge.install(reporter, maps.getClassLoader()); }
         catch (RuntimeException | LinkageError error) {
             Log.w(MapsBridge.TAG, "Maps' turn card was not found in this Maps; Wend keeps floating Maps' usual crop", error);
