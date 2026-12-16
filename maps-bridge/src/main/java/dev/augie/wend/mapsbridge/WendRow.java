@@ -123,6 +123,9 @@ final class WendRow extends FrameLayout {
     /** The piece a finger went down on: a pin's index, {@link #TRIP}, {@link #CLOCK}, or {@link #NONE}. */
     private int pressed = NONE;
     private static final int NONE = -1, TRIP = -2, CLOCK = -3;
+    /** Where the finger went down, and whether it has swiped up the row, which opens Wend's drawer, as a swipe up Wend's dock does. */
+    private float downX, downY;
+    private boolean swiped;
 
     /** Wend's row as it tells it: in its card's pixels from the card's top left. */
     static final class Told {
@@ -774,16 +777,28 @@ final class WendRow extends FrameLayout {
         float x = event.getX(), y = event.getY();
         switch (event.getActionMasked()) {
             case MotionEvent.ACTION_DOWN:
+                downX = x;
+                downY = y;
+                swiped = false;
                 pressed = hit(x, y);
                 if (pressed == NONE) return false;
                 press(pressed, x, y, true);
                 return true;
-            case MotionEvent.ACTION_MOVE:
+            case MotionEvent.ACTION_MOVE: {
+                float up = downY - y, across = Math.abs(x - downX), slop = android.view.ViewConfiguration.get(getContext()).getScaledTouchSlop();
+                if (!swiped && up > 2 * slop && up > across) {
+                    swiped = true;
+                    if (pressed != NONE) press(pressed, x, y, false);
+                    pressed = NONE;
+                    TripReporter reporter = TripReporter.current();
+                    if (reporter != null) reporter.tellWend("apps", null, new Bundle());
+                }
                 if (pressed != NONE && hit(x, y) != pressed) {
                     press(pressed, x, y, false);
                     pressed = NONE;
                 }
                 return true;
+            }
             case MotionEvent.ACTION_UP:
                 if (pressed != NONE) {
                     press(pressed, x, y, false);
