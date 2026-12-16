@@ -819,7 +819,9 @@ final class WendRow extends FrameLayout {
         if (piece < 0 || pins == null) return;
         Object name = WendCode.slots(pins).getChildAt(piece).getTag();
         TripReporter reporter = TripReporter.current();
-        if (reporter != null && name instanceof String) reporter.tellWend("open", (String) name, new Bundle());
+        if (reporter == null) return;
+        if (name == WendCode.APPS) reporter.tellWend("apps", null, new Bundle());
+        else if (name instanceof String) reporter.tellWend("open", (String) name, new Bundle());
     }
 
     private void stopAsking() { wend.askToEnd(trip, false); }

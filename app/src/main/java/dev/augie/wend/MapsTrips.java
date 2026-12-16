@@ -104,8 +104,8 @@ public final class MapsTrips extends ContentProvider {
         boolean trip = "trip".equals(method), guidance = "guidance".equals(method), shields = "shields".equals(method),
                 stop = "stop".equals(method), speed = "speed".equals(method), card = "card".equals(method),
                 sheet = "sheet".equals(method), row = "row".equals(method), rowAsk = "rowAsk".equals(method),
-                rowHidden = "rowHidden".equals(method), open = "open".equals(method);
-        if (!trip && !guidance && !shields && !stop && !speed && !card && !sheet && !row && !rowAsk && !rowHidden && !open) return null;
+                rowHidden = "rowHidden".equals(method), open = "open".equals(method), apps = "apps".equals(method);
+        if (!trip && !guidance && !shields && !stop && !speed && !card && !sheet && !row && !rowAsk && !rowHidden && !open && !apps) return null;
         Context context = getContext();
         int caller = Binder.getCallingUid();
         String[] callers = context == null ? null : context.getPackageManager().getPackagesForUid(caller);
@@ -131,6 +131,10 @@ public final class MapsTrips extends ContentProvider {
                 main.post(() -> context.startActivity(new Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_HOME)
                         .setClass(context, MainActivity.class).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK).putExtra(CarControls.OPEN_APP, arg)));
             }
+        }
+        else if (apps) {
+            main.post(() -> context.startActivity(new Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_HOME)
+                    .setClass(context, MainActivity.class).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK).putExtra(CarControls.SHOW_APPS, true)));
         }
         else if (sheet) {
             int top = extras == null ? -1 : extras.getInt("top", -1);

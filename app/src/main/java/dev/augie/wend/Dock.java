@@ -57,6 +57,8 @@ final class Dock extends FrameLayout implements AppCatalog.Listener {
     private final Map<String, ImageButton> buttons = new HashMap<>();
     private final int slop;
     private DockPins pins;
+    /** PROTOTYPE: in Hug, an Apps tile after the pins opens the drawer, the row in Maps having no swipe. */
+    private ImageButton appsTile;
     /** The pins are reserved as empty slots until the catalog first loads. */
     private boolean waitingForApps = true;
     /** Where a touch went down, whether it has become a swipe up the bar, and how fast it moves. */
@@ -158,6 +160,22 @@ final class Dock extends FrameLayout implements AppCatalog.Listener {
         return time;
     }
 
+    /**
+     * PROTOTYPE: the Apps tile, shaped as a pin: a light square in the pins' inner corners, the apps
+     * glyph on it at the size Settings' is. Wend's row and the row in Maps both make it here.
+     */
+    static ImageButton appsTile(Context context) {
+        ImageButton tile = new ImageButton(context);
+        tile.setScaleType(ImageView.ScaleType.FIT_CENTER);
+        tile.setBackground(new SquircleDrawable(0x29FFFFFF, Ui.dp(context, Ui.INNER_RADIUS_DP)).edge(0x1AFFFFFF, Math.max(1, Ui.dp(context, 1) / 2f)));
+        tile.setImageDrawable(new Ui.Symbol(Ui.Icon.APPS, Ui.TEXT));
+        int padding = Ui.dp(context, 12);
+        tile.setPadding(padding, padding, padding, padding);
+        tile.setForeground(Ui.ripple(context, Ui.INNER_RADIUS_DP));
+        tile.setContentDescription("All apps");
+        return tile;
+    }
+
     /** The pinned apps, in order. */
     java.util.List<String> pinnedPackages() { return pins.packages(); }
 
@@ -229,7 +247,7 @@ final class Dock extends FrameLayout implements AppCatalog.Listener {
             // icons arrive. A retry after a failed load keeps the buttons already shown until it ends.
             if (waitingForApps) {
                 slots.removeAllViews();
-                for (int i = 0; i < pins.size(); i++) slots.addView(new View(getContext()), slot());
+                for (int i = 0; i < pins.size() + (shape == Shape.PINS ? 1 : 0); i++) slots.addView(new View(getContext()), slot());
             }
             return;
         }
@@ -244,6 +262,13 @@ final class Dock extends FrameLayout implements AppCatalog.Listener {
             if (button.getTag() != app) bind(button, app);
             buttons.put(packageName, button);
             slots.addView(button, slot());
+        }
+        if (shape == Shape.PINS) {
+            if (appsTile == null) {
+                appsTile = appsTile(getContext());
+                appsTile.setOnClickListener(v -> actions.showApps());
+            }
+            slots.addView(appsTile, slot());
         }
         if (waitingForApps) {
             waitingForApps = false;

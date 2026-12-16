@@ -31,6 +31,8 @@ import java.util.List;
  */
 final class WendCode {
     static final String WEND = "dev.augie.wend";
+    /** The tag of the dock's Apps tile, which opens Wend's drawer, among the pins' packages. */
+    static final Object APPS = new Object();
 
     /** Wend's package, with its code; its views are made in it, so they take Wend's resources. */
     final Context context;
@@ -38,7 +40,7 @@ final class WendCode {
     final long installed;
     private final ClassLoader code;
     final int space, cardRadius, innerRadius, button, gap;
-    private final Method dp, glass, ripple, render, appIcon, clock, clockIn, askToEnd, askingToEnd, hold, card, reported;
+    private final Method dp, glass, ripple, render, appIcon, clock, clockIn, appsTile, askToEnd, askingToEnd, hold, card, reported;
 
     private WendCode(Context maps) throws ReflectiveOperationException, PackageManager.NameNotFoundException {
         // Wend's resources by its package, but its classes from its APK by a loader of this one's:
@@ -55,6 +57,7 @@ final class WendCode {
         render = method("AppIcon", "render", Drawable.class, int.class);
         clock = method("Dock", "clock", Context.class, int.class, int.class);
         clockIn = method("HomeStage", "clockIn", Context.class, View.class, boolean.class);
+        appsTile = method("Dock", "appsTile", Context.class);
         askToEnd = method("GuidanceCard", "askToEnd", boolean.class);
         askingToEnd = method("GuidanceCard", "askingToEnd");
         hold = method("GuidanceCard", "hold", boolean.class);
@@ -183,10 +186,16 @@ final class WendCode {
             if (slots.getChildCount() > 0) slot.leftMargin = gap;
             slots.addView(pin, slot);
         }
+        // Wend's Apps tile, after the pins as in Wend's dock.
+        View tile = (View) appsTile.invoke(null, context);
+        tile.setTag(APPS);
+        LinearLayout.LayoutParams slot = new LinearLayout.LayoutParams(button, button);
+        if (slots.getChildCount() > 0) slot.leftMargin = gap;
+        slots.addView(tile, slot);
         return dock;
     }
 
-    /** The pin buttons of a {@link #dock}, in order; each's tag is its package. */
+    /** The pin buttons of a {@link #dock}, in order; each's tag is its package, the Apps tile's {@link #APPS}. */
     static LinearLayout slots(View dock) {
         LinearLayout row = (LinearLayout) ((FrameLayout) dock).getChildAt(0);
         return (LinearLayout) row.getChildAt(1);

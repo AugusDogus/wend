@@ -311,6 +311,11 @@ public final class MainActivity extends Activity {
             AppLaunch.open(this, requested);
             return;
         }
+        if (intent.getBooleanExtra(CarControls.SHOW_APPS, false)) {
+            if (settingsSheet != null) settingsSheet.close();
+            showApps();
+            return;
+        }
         // Home slides an open sheet away.
         if (drawer != null) drawer.close();
         if (settingsSheet != null) settingsSheet.close();

@@ -36,6 +36,8 @@ final class CarControls {
 
     /** Asks Wend's home screen to open the app this extra names, as its dock and drawer do. */
     static final String OPEN_APP = "dev.augie.wend.OPEN_APP";
+    /** Asks Wend's home screen to open its app drawer, as the Apps tile in Maps' row does. */
+    static final String SHOW_APPS = "dev.augie.wend.SHOW_APPS";
     /** How a screenshot is sent: JPEG at this quality keeps a 1280x720 screen near 100 KiB. */
     private static final int JPEG_QUALITY = 80;
 
