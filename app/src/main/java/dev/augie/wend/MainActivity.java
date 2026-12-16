@@ -18,6 +18,7 @@ public final class MainActivity extends Activity {
     private LauncherSettings settings;
     private Dock dock;
     private int dockCapacity;
+    private static final int HUG_PINS = 3;
     private FrostedBackdrop backdrop;
     private MovingBackground background;
     private AppDrawer drawer;
@@ -106,6 +107,8 @@ public final class MainActivity extends Activity {
     }
 
     private static int dockCapacity(Activity activity) {
+        // PROTOTYPE: Hug's dock fits three pins and its Apps tile between the trip and the clock.
+        if (HomeStage.Variant.of(systemProperty("debug.wend.home")) == HomeStage.Variant.FUSED_HUG) return HUG_PINS;
         DisplayMetrics real = new DisplayMetrics();
         activity.getWindowManager().getDefaultDisplay().getRealMetrics(real);
         // The launcher is landscape-only, so the dock bar spans the display's longer side.
