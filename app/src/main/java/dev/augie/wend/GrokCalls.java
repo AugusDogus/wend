@@ -19,7 +19,7 @@ import java.util.List;
  * Where the Grok bridge module, inside Grok Bot, reports its voice call's realtime socket: each
  * connect, open, message (audio left out), close and failure, as method {@code socket} with
  * extras {@code kind} (a {@link GrokCall.Kind} name), {@code id} and {@code data}. Only Grok Bot
- * may report; adb's shell may also replay a recorded call ({@link #replay}). Wend's call is
+ * may report; adb's shell may also replay a scripted call ({@link #replay}). Wend's call is
  * {@link #call}, main thread.
  */
 public final class GrokCalls extends ContentProvider {
@@ -75,19 +75,18 @@ public final class GrokCalls extends ContentProvider {
     }
 
     /**
-     * Replays a recorded call from {@code path}, one report a line: {@code <ms after the
-     * previous> <KIND> <socket id> [data]}, the data being the rest of the line. A file that
-     * cannot be read is logged and nothing is replayed.
+     * Replays a recorded call, {@code script} being its text in base64 (shell quoting keeps it
+     * whole; SELinux keeps Wend from reading adb's files): one report a line, {@code <ms after the
+     * previous> <KIND> <socket id> [data]}, the data being the rest of the line.
      */
-    private void replay(String path) {
-        List<String> lines;
-        try { lines = java.nio.file.Files.readAllLines(java.nio.file.Paths.get(path)); }
-        catch (java.io.IOException | RuntimeException error) {
-            android.util.Log.w("Wend", "Could not read the Grok call to replay at " + path + "; nothing replayed", error);
-            return;
+    private void replay(String script) {
+        String text;
+        try { text = new String(android.util.Base64.decode(script, android.util.Base64.DEFAULT), java.nio.charset.StandardCharsets.UTF_8); }
+        catch (IllegalArgumentException | NullPointerException unreadable) {
+            throw new IllegalArgumentException("A Grok call to replay is the script's text in base64, as the call's arg; nothing replayed");
         }
         long at = 0;
-        for (String line : lines) {
+        for (String line : text.split("\n")) {
             String[] parts = line.trim().split(" ", 4);
             if (parts.length < 3) continue;
             at += Long.parseLong(parts[0]);
