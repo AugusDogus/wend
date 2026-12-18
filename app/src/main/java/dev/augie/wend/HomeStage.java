@@ -15,7 +15,7 @@ import android.view.ViewGroup;
  * its own guidance.
  */
 @SuppressLint("ViewConstructor")
-final class HomeStage extends ViewGroup implements MapsGuidance.SheetListener, MapsRow.Listener {
+final class HomeStage extends ViewGroup implements MapsGuidance.SheetListener, MapsRow.Listener, GrokCalls.Listener {
     enum Variant {
         NONE, HALFDOCK, RAIL, FUSED, FUSED_STRIP, FUSED_HUG, FUSED_CLOCK, CLUSTER, FULLBLEED, ONEBAR, GHOST, TIDE;
 
@@ -35,6 +35,14 @@ final class HomeStage extends ViewGroup implements MapsGuidance.SheetListener, M
     private final View barGlass;
     /** Fused's clocks: one in glass over the map, one large over the media card. */
     private final View clockChip, bigClock;
+    /** PROTOTYPE: Grok Bot's call, in Hug in the media card's place while it lasts and a moment after it ends. */
+    final GrokCallCard grokCard;
+    private boolean callShown;
+    private static final long ENDED_SHOWN_MS = 4000;
+    private final Runnable hideCall = () -> {
+        callShown = false;
+        requestLayout();
+    };
     /** Whether Maps is guiding, so the trip shows. */
     private boolean routed;
     /** Set when the route starts or ends: the next layout moves what it moves from where it was. */
@@ -84,7 +92,8 @@ final class HomeStage extends ViewGroup implements MapsGuidance.SheetListener, M
         trip = new GuidanceCard(context, GuidanceCard.Shape.TRIP, true);
         clockChip = clockIn(context, Dock.clock(context, 24, 13), true);
         bigClock = clockIn(context, Dock.clock(context, 44, 15), false);
-        for (View piece : new View[]{mini, pill, panel, tile, chip, trip, clockChip, bigClock}) addView(piece);
+        grokCard = new GrokCallCard(context);
+        for (View piece : new View[]{mini, pill, panel, tile, chip, trip, clockChip, bigClock, grokCard}) addView(piece);
         chip.changed = this::guidanceChanged;
         // A tap on the trip asks "End route"; a second, while it asks, ends Maps' guidance.
         trip.setForeground(Ui.ripple(context, Ui.CARD_RADIUS_DP));
@@ -124,16 +133,32 @@ final class HomeStage extends ViewGroup implements MapsGuidance.SheetListener, M
         super.onAttachedToWindow();
         MapsGuidance.listenSheet(this);
         MapsRow.listen(this);
+        GrokCalls.listen(this);
     }
 
     @Override protected void onDetachedFromWindow() {
         MapsGuidance.stopSheet(this);
         MapsRow.stop(this);
+        GrokCalls.stop(this);
         super.onDetachedFromWindow();
     }
 
     /** Maps began or stopped drawing Hug's row: Wend's own pieces go, or come back. */
     @Override public void drawerChanged() { requestLayout(); }
+
+    @Override public void callChanged(GrokCall call) {
+        grokCard.show(call);
+        removeCallbacks(hideCall);
+        boolean live = call.phase() != GrokCall.Phase.NONE;
+        if (call.phase() == GrokCall.Phase.ENDED) postDelayed(hideCall, ENDED_SHOWN_MS);
+        if (live == callShown) return;
+        callShown = live;
+        if (live && android.animation.ValueAnimator.areAnimatorsEnabled()) {
+            grokCard.setAlpha(0);
+            grokCard.animate().alpha(1).setDuration(200).setInterpolator(EASE_OUT).withEndAction(null);
+        }
+        requestLayout();
+    }
 
     /** Maps' sheet over its card's foot moved: Wend's glass there is cut at its edge. */
     @Override public void changed(int top) {
@@ -331,7 +356,10 @@ final class HomeStage extends ViewGroup implements MapsGuidance.SheetListener, M
                 // the start and the time at the end, the pins midway between them, so the gaps either
                 // side match; with no route, the pins at the start.
                 int column = Math.round((w - 2 * m - g) * .3f), left = m + column + g;
-                place(media, m, m, m + column, h - m);
+                if (callShown) {
+                    place(grokCard, m, m, m + column, h - m);
+                    mediaHidden = true;
+                } else place(media, m, m, m + column, h - m);
                 place(maps, left, m, w - m, h - m);
                 int y = h - m - m - bar, start = left + m, end = w - m - m, tripWidth = dp(150), clockWidth = dp(128);
                 int pins = dockView.pinsWidth(), x = (start + tripWidth + end - clockWidth - pins) / 2;

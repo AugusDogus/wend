@@ -225,6 +225,7 @@ public final class MainActivity extends Activity {
             if (dock.getParent() == rootLayout) rootLayout.removeView(dock);
             if (stage == null) {
                 stage = new HomeStage(this, maps, media, dock);
+                stage.grokCard.showOver(background);
                 ((FrameLayout) rootLayout.getParent()).addView(stage, new FrameLayout.LayoutParams(-1, -1));
             }
             // Its corners, as Home's own layout gives them, when Wend starts in the stage.
