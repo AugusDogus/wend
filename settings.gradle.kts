@@ -6,4 +6,4 @@ dependencyResolutionManagement {
     }
 }
 rootProject.name = "Wend"
-include(":app", ":platform-stubs", ":video-probe", ":task-fixture", ":maps-bridge", ":thermal-service")
+include(":app", ":platform-stubs", ":video-probe", ":task-fixture", ":maps-bridge", ":grok-bridge", ":thermal-service")

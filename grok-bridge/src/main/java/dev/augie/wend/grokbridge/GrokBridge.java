@@ -1,0 +1,117 @@
+package dev.augie.wend.grokbridge;
+
+import android.app.Application;
+import android.app.Instrumentation;
+import android.content.ContentProviderClient;
+import android.os.Bundle;
+import android.os.Handler;
+import android.os.HandlerThread;
+import android.os.RemoteException;
+import de.robv.android.xposed.IXposedHookLoadPackage;
+import de.robv.android.xposed.XC_MethodHook;
+import de.robv.android.xposed.XposedBridge;
+import de.robv.android.xposed.XposedHelpers;
+import de.robv.android.xposed.callbacks.XC_LoadPackage.LoadPackageParam;
+import java.util.HashSet;
+import java.util.Set;
+
+/**
+ * LSPosed entry point, for Grok Bot's main process. Grok Bot's voice call is a WebSocket to xAI's
+ * realtime API, opened through React Native's {@code WebSocketModule}, whose names React Native
+ * keeps for its JavaScript. This watches that module's {@code connect} for the call's socket and
+ * its {@code sendEvent} for the socket's open, messages, close and failure, and reports them to
+ * Wend's {@code dev.augie.wend.grokcall} provider (see Wend's {@code GrokCalls}), audio left out
+ * ({@link RealtimeFilter}). It changes nothing Grok Bot does.
+ */
+public final class GrokBridge implements IXposedHookLoadPackage {
+    static final String TAG = "wend-grok-bridge";
+    private static final String GROK = "ai.x.grok.bot", WEND = "dev.augie.wend.grokcall";
+    private static final String SOCKETS = "com.facebook.react.modules.websocket.WebSocketModule";
+
+    private final Set<Integer> calls = new HashSet<>();
+    private final RealtimeFilter filter = new RealtimeFilter();
+    private Handler worker;
+    private Application app;
+    private boolean failureLogged;
+
+    @Override public void handleLoadPackage(LoadPackageParam lpparam) {
+        if (!GROK.equals(lpparam.packageName) || !GROK.equals(lpparam.processName)) return;
+        try {
+            XposedHelpers.findAndHookMethod(Instrumentation.class, "callApplicationOnCreate", Application.class, new XC_MethodHook() {
+                @Override protected void afterHookedMethod(MethodHookParam param) { app = (Application) param.args[0]; }
+            });
+            XposedHelpers.findAndHookMethod(SOCKETS, lpparam.classLoader, "connect", String.class,
+                    "com.facebook.react.bridge.ReadableArray", "com.facebook.react.bridge.ReadableMap", double.class, new XC_MethodHook() {
+                @Override protected void beforeHookedMethod(MethodHookParam param) {
+                    if (!RealtimeFilter.isCall((String) param.args[0])) return;
+                    int socket = (int) (double) (Double) param.args[3];
+                    synchronized (calls) { calls.add(socket); }
+                    report("CONNECT", socket, null);
+                }
+            });
+            XposedHelpers.findAndHookMethod(SOCKETS, lpparam.classLoader, "sendEvent", String.class,
+                    "com.facebook.react.bridge.ReadableMap", new XC_MethodHook() {
+                @Override protected void beforeHookedMethod(MethodHookParam param) { socketEvent((String) param.args[0], param.args[1]); }
+            });
+            XposedBridge.log(TAG + ": watching Grok Bot's call socket for Wend");
+        } catch (Throwable error) {
+            XposedBridge.log(TAG + ": React Native's WebSocketModule was not found or changed; Wend shows no Grok call, Grok Bot works as without it: " + error);
+        }
+    }
+
+    /** One of WebSocketModule's events to JavaScript, if it is about the call's socket. */
+    private void socketEvent(String name, Object params) {
+        String kind;
+        switch (name) {
+            case "websocketOpen": kind = "OPEN"; break;
+            case "websocketMessage": kind = "MESSAGE"; break;
+            case "websocketClosed": kind = "CLOSED"; break;
+            case "websocketFailed": kind = "FAILED"; break;
+            default: return;
+        }
+        int socket;
+        try { socket = (int) XposedHelpers.callMethod(params, "getInt", "id"); }
+        catch (Throwable unreadable) { return; }
+        boolean call, last = "CLOSED".equals(kind) || "FAILED".equals(kind);
+        synchronized (calls) { call = last ? calls.remove(socket) : calls.contains(socket); }
+        if (!call) return;
+        String data = null;
+        if ("MESSAGE".equals(kind)) {
+            try {
+                if (!(boolean) XposedHelpers.callMethod(params, "hasKey", "data")) return;
+                data = filter.forward((String) XposedHelpers.callMethod(params, "getString", "data"));
+            } catch (Throwable unreadable) { return; }
+            if (data == null) return;
+        }
+        report(kind, socket, data);
+    }
+
+    /** Tells Wend, in order, from one thread, through an unstable connection so Wend's death never takes Grok Bot. */
+    private void report(String kind, int socket, String data) {
+        Application context = app;
+        if (context == null) return;
+        synchronized (this) {
+            if (worker == null) {
+                HandlerThread thread = new HandlerThread("wend-grok-bridge");
+                thread.start();
+                worker = new Handler(thread.getLooper());
+            }
+        }
+        Bundle extras = new Bundle();
+        extras.putString("kind", kind);
+        extras.putInt("id", socket);
+        if (data != null) extras.putString("data", data);
+        worker.post(() -> {
+            try (ContentProviderClient wend = context.getContentResolver().acquireUnstableContentProviderClient(WEND)) {
+                if (wend == null) throw new IllegalStateException("No provider " + WEND);
+                wend.call("socket", null, extras);
+                failureLogged = false;
+            } catch (RemoteException | RuntimeException error) {
+                if (failureLogged) return;
+                failureLogged = true;
+                XposedBridge.log(TAG + ": could not tell Wend about Grok Bot's call (" + kind + "); the call goes on, Wend just doesn't show it."
+                        + " Logged once until a report gets through: " + error);
+            }
+        });
+    }
+}
