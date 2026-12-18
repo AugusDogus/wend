@@ -45,6 +45,8 @@
         </service>
         <!-- The optional Maps bridge module, inside Google Maps, reports each trip's destination here; only Maps' calls are taken. -->
         <provider android:name=".MapsTrips" android:authorities="dev.augie.wend.mapstrips" android:exported="true" />
+        <!-- Grok Bot's voice call, reported by the Grok bridge module from inside Grok Bot. -->
+        <provider android:name=".GrokCalls" android:authorities="dev.augie.wend.grokcall" android:exported="true" />
         <!-- Starts Wend's MCP server for agents with Wend's process; it answers nothing itself. -->
         <provider android:name=".AgentServer$Starter" android:authorities="dev.augie.wend.agentserver" android:exported="false" />
         <activity android:name=".LaunchActivity" android:exported="true"

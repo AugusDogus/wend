@@ -1,0 +1,112 @@
+package dev.augie.wend;
+
+import android.content.ContentProvider;
+import android.content.ContentValues;
+import android.content.Context;
+import android.database.Cursor;
+import android.net.Uri;
+import android.os.Binder;
+import android.os.Bundle;
+import android.os.Handler;
+import android.os.Looper;
+import android.os.Process;
+import android.os.SystemClock;
+import java.util.ArrayList;
+import java.util.Arrays;
+import java.util.List;
+
+/**
+ * Where the Grok bridge module, inside Grok Bot, reports its voice call's realtime socket: each
+ * connect, open, message (audio left out), close and failure, as method {@code socket} with
+ * extras {@code kind} (a {@link GrokCall.Kind} name), {@code id} and {@code data}. Only Grok Bot
+ * may report; adb's shell may also replay a recorded call ({@link #replay}). Wend's call is
+ * {@link #call}, main thread.
+ */
+public final class GrokCalls extends ContentProvider {
+    static final String GROK = "ai.x.grok.bot";
+
+    interface Listener {
+        void callChanged(GrokCall call);
+    }
+
+    private static final GrokCall call = new GrokCall();
+    private static final List<Listener> listeners = new ArrayList<>();
+    private final Handler main = new Handler(Looper.getMainLooper());
+
+    /** Grok Bot's call as last reported; main thread. */
+    static GrokCall call() { return call; }
+
+    static void listen(Listener listener) { listeners.add(listener); }
+
+    static void stop(Listener listener) { listeners.remove(listener); }
+
+    /** Applies one report to the call and tells the listeners if it changed; main thread. */
+    static void report(GrokCall.Kind kind, int socket, String data, long now) {
+        if (!call.report(kind, socket, data, now)) return;
+        for (Listener listener : new ArrayList<>(listeners)) listener.callChanged(call);
+    }
+
+    @Override public Bundle call(String method, String arg, Bundle extras) {
+        boolean socketReport = "socket".equals(method), replay = "replay".equals(method);
+        if (!socketReport && !replay) return null;
+        Context context = getContext();
+        int caller = Binder.getCallingUid();
+        if (replay) {
+            if (caller != Process.SHELL_UID) throw new SecurityException("Only adb's shell may replay a Grok call; uid " + caller);
+            replay(arg);
+            return null;
+        }
+        String[] callers = context == null ? null : context.getPackageManager().getPackagesForUid(caller);
+        if (callers == null || !Arrays.asList(callers).contains(GROK)) {
+            throw new SecurityException("Only " + GROK + " may report Grok Bot's call to Wend; uid " + caller
+                    + " is " + Arrays.toString(callers));
+        }
+        GrokCall.Kind kind;
+        try { kind = GrokCall.Kind.valueOf(extras == null ? "" : extras.getString("kind", "")); }
+        catch (IllegalArgumentException unknown) {
+            throw new IllegalArgumentException("Grok call report has no known kind (CONNECT, OPEN, MESSAGE, CLOSED, FAILED): "
+                    + (extras == null ? "no extras" : extras.getString("kind")) + "; the report was dropped");
+        }
+        int socket = extras.getInt("id", -1);
+        String data = extras.getString("data");
+        long now = SystemClock.elapsedRealtime();
+        main.post(() -> report(kind, socket, data, now));
+        return null;
+    }
+
+    /**
+     * Replays a recorded call from {@code path}, one report a line: {@code <ms after the
+     * previous> <KIND> <socket id> [data]}, the data being the rest of the line. A file that
+     * cannot be read is logged and nothing is replayed.
+     */
+    private void replay(String path) {
+        List<String> lines;
+        try { lines = java.nio.file.Files.readAllLines(java.nio.file.Paths.get(path)); }
+        catch (java.io.IOException | RuntimeException error) {
+            android.util.Log.w("Wend", "Could not read the Grok call to replay at " + path + "; nothing replayed", error);
+            return;
+        }
+        long at = 0;
+        for (String line : lines) {
+            String[] parts = line.trim().split(" ", 4);
+            if (parts.length < 3) continue;
+            at += Long.parseLong(parts[0]);
+            GrokCall.Kind kind = GrokCall.Kind.valueOf(parts[1]);
+            int socket = Integer.parseInt(parts[2]);
+            String data = parts.length > 3 ? parts[3] : null;
+            main.postDelayed(() -> report(kind, socket, data, SystemClock.elapsedRealtime()), at);
+        }
+    }
+
+    @Override public boolean onCreate() { return true; }
+
+    @Override public Cursor query(Uri uri, String[] projection, String selection, String[] selectionArgs, String sortOrder) { return null; }
+
+    @Override public String getType(Uri uri) { return null; }
+
+    @Override public Uri insert(Uri uri, ContentValues values) { return null; }
+
+    @Override public int delete(Uri uri, String selection, String[] selectionArgs) { return 0; }
+
+    @Override public int update(Uri uri, ContentValues values, String selection, String[] selectionArgs) { return 0; }
+}
