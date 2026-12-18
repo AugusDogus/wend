@@ -43,12 +43,25 @@ public class AppDrawerTest {
         backdrop.release();
     }
 
-    @Test public void theHeaderHasOnlyTheSearchFieldCenteredUnderTheHandle() {
+    @Test public void theHeaderHasTheSearchFieldCenteredUnderTheHandleAndSettingsBesideIt() {
         View window = open();
 
-        assertTrue("Dragging, Back, the backdrop and Home close the drawer",
-                views(window, ImageButton.class).isEmpty());
+        List<ImageButton> buttons = views(window, ImageButton.class);
+        assertEquals("Dragging, Back, the backdrop and Home close the drawer; its one button is Settings",
+                1, buttons.size());
+        assertEquals("Settings", buttons.get(0).getContentDescription());
         assertCentered(window, search(window));
+    }
+
+    @Test public void settingsInTheHeaderOpensSettingsInPlaceOfTheDrawer() {
+        int[] opened = {0};
+        View window = open(() -> opened[0]++);
+
+        views(window, ImageButton.class).get(0).performClick();
+        idle();
+
+        assertEquals(1, opened[0]);
+        assertFalse(ShadowDialog.getLatestDialog().isShowing());
     }
 
     @Test public void theSearchFieldStaysCenteredRightToLeft() {
@@ -151,8 +164,10 @@ public class AppDrawerTest {
 
     private static String packageOf(String label) { return "com.example." + label.toLowerCase(Locale.ROOT); }
 
-    private View open() {
-        drawer = new AppDrawer(activity, TestApps.loadedCatalog(activity), settings, backdrop);
+    private View open() { return open(() -> { }); }
+
+    private View open(Runnable openSettings) {
+        drawer = new AppDrawer(activity, TestApps.loadedCatalog(activity), settings, backdrop, openSettings);
         drawer.show();
         idle();
         return ShadowDialog.getLatestDialog().getWindow().getDecorView();
