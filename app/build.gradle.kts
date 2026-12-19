@@ -31,11 +31,13 @@ android {
         targetCompatibility = JavaVersion.VERSION_1_8
     }
     lint { disable += "ExpiredTargetSdkVersion" }
+    // libfacepump.so is an executable that runs Grok Bot's face engine in Hermes (GrokFace). It is
+    // built outside this repo; put it in facepump/<abi>/ (git-ignored) before building.
+    sourceSets["main"].jniLibs.srcDir("facepump")
+    packaging { jniLibs { useLegacyPackaging = true } }
     testOptions { unitTests.isIncludeAndroidResources = true }
 }
 dependencies {
-    // Runs Grok Bot's own face engine, which the Grok bridge makes from Grok Bot's bundle (GrokFace).
-    implementation("app.cash.quickjs:quickjs-android:0.9.2")
     compileOnly(project(":platform-stubs"))
     testImplementation(project(":platform-stubs"))
     testImplementation("junit:junit:4.13.2")

@@ -9,7 +9,6 @@ import android.os.HandlerThread;
 import android.os.Looper;
 import android.os.SystemClock;
 import android.util.Log;
-import app.cash.quickjs.QuickJs;
 import java.io.ByteArrayInputStream;
 import java.io.ByteArrayOutputStream;
 import java.io.File;
@@ -30,8 +29,10 @@ import org.json.JSONObject;
  * Grok Bot's own face engine, run in Wend. The Grok bridge makes it from Grok Bot's installed
  * bundle (its worklets and what they hold, as one script) whenever Grok Bot changes, and hands it
  * to Wend ({@link #store}); Wend keeps it in its files, never in its APK. One face runs the script
- * in QuickJS on its own thread, 30 frames a second, through the script's {@code GrokFace} API, and
- * hands each frame's layers (SVG paths in pixels, with their paint) to the main thread.
+ * in Hermes, the engine Grok Bot runs it in: {@code libfacepump.so}, an executable in Wend's
+ * native libraries (built outside this repo), which serves the script's {@code GrokFace} API a
+ * line at a time. Its thread asks for 30 frames a second and hands each one's layers (SVG paths in
+ * pixels, with their paint) to the main thread.
  */
 final class GrokFace {
     private static final String TAG = "Wend", SCRIPT = "grok-face.js", VERSION = "grok-face.version";
@@ -80,46 +81,59 @@ final class GrokFace {
     private final Handler worker, main = new Handler(Looper.getMainLooper());
     private final HandlerThread thread;
     private final Frames frames;
-    private QuickJs js;
-    private int face = -1;
+    private Process pump;
+    private java.io.BufferedWriter requests;
+    private java.io.BufferedReader replies;
+    private boolean started;
     private long last;
     private boolean running;
 
-    private GrokFace(Context context, String shape, String color, String seed, int sizePx, Frames frames) throws IOException {
+    private GrokFace(Context context, String shape, String color, String seed, int sizePx, Frames frames) {
         this.frames = frames;
-        String script = new String(Files.readAllBytes(new File(context.getFilesDir(), SCRIPT).toPath()), StandardCharsets.UTF_8);
+        File script = new File(context.getFilesDir(), SCRIPT);
+        File runner = new File(context.getApplicationInfo().nativeLibraryDir, "libfacepump.so");
         thread = new HandlerThread("grok-face");
         thread.start();
         worker = new Handler(thread.getLooper());
         worker.post(() -> {
             try {
-                js = QuickJs.create();
-                js.evaluate(script, SCRIPT);
-                face = ((Number) js.evaluate("GrokFace.create(" + JSONObject.quote(shape) + "," + JSONObject.quote(color) + ","
-                        + JSONObject.quote(seed) + "," + sizePx + "," + JSONObject.quote(PAPER) + ")", "create")).intValue();
-            } catch (RuntimeException broken) {
+                if (!runner.canExecute()) throw new IOException("Wend has no face pump at " + runner + "; build it into Wend's jniLibs");
+                pump = new ProcessBuilder(runner.getPath(), script.getPath()).start();
+                requests = new java.io.BufferedWriter(new java.io.OutputStreamWriter(pump.getOutputStream(), StandardCharsets.UTF_8));
+                replies = new java.io.BufferedReader(new java.io.InputStreamReader(pump.getInputStream(), StandardCharsets.UTF_8));
+                String seedKey = android.util.Base64.encodeToString(seed.getBytes(StandardCharsets.UTF_8), android.util.Base64.NO_WRAP);
+                ask("create face " + shape + " " + color + " " + seedKey + " " + sizePx);
+                started = true;
+            } catch (IOException broken) {
                 Log.w(TAG, "Grok Bot's face engine did not start (" + shape + ", " + color + "); the call card shows the bot still", broken);
                 release();
             }
         });
     }
 
+    /** Sends one request and reads its one-line reply. */
+    private String ask(String request) throws IOException {
+        requests.write(request);
+        requests.write('\n');
+        requests.flush();
+        String reply = replies.readLine();
+        if (reply == null) throw new IOException("The face pump ended at: " + request);
+        if (reply.startsWith("err ")) throw new IOException("The face pump refused " + request.split(" ")[0] + ": " + reply.substring(4));
+        return reply;
+    }
+
     /** A running face for this bot, or null when Grok Bot's engine is not made yet or cannot be read. */
     static GrokFace start(Context context, String shape, String color, String seed, int sizePx, Frames frames) {
         if (!new File(context.getFilesDir(), SCRIPT).isFile()) return null;
-        try { return new GrokFace(context, shape, color, seed, sizePx, frames); }
-        catch (IOException unreadable) {
-            Log.w(TAG, "Could not read Grok Bot's face engine from Wend's files; the call card shows the bot still", unreadable);
-            return null;
-        }
+        return new GrokFace(context, shape, color, seed, sizePx, frames);
     }
 
     /** One of the engine's states: idle, listening, thinking, working, resting. */
     void state(String state) {
         worker.post(() -> {
-            if (js == null || face < 0) return;
-            try { js.evaluate("GrokFace.setState(" + face + "," + JSONObject.quote(state) + ")", "state"); }
-            catch (RuntimeException broken) { Log.w(TAG, "Grok Bot's face engine refused the state " + state, broken); }
+            if (!started) return;
+            try { ask("state face " + state); }
+            catch (IOException broken) { Log.w(TAG, "Grok Bot's face engine refused the state " + state, broken); }
         });
     }
 
@@ -138,11 +152,14 @@ final class GrokFace {
     void release() {
         worker.post(() -> {
             running = false;
-            if (js != null) {
-                try { if (face >= 0) js.evaluate("GrokFace.destroy(" + face + ")", "destroy"); }
-                catch (RuntimeException ignored) { /* closing anyway */ }
-                js.close();
-                js = null;
+            started = false;
+            if (pump != null) {
+                try {
+                    requests.write("quit\n");
+                    requests.flush();
+                } catch (IOException gone) { /* ending anyway */ }
+                pump.destroy();
+                pump = null;
             }
             thread.quitSafely();
         });
@@ -150,13 +167,12 @@ final class GrokFace {
 
     private final Runnable tick = new Runnable() {
         @Override public void run() {
-            if (!running || js == null || face < 0) return;
+            if (!running || !started) return;
             long now = SystemClock.uptimeMillis();
             try {
-                Object json = js.evaluate("GrokFace.frame(" + face + "," + (now - last) + ")", "frame");
-                Frame frame = frame(String.valueOf(json));
+                Frame frame = frame(ask("frame face " + (now - last)));
                 main.post(() -> frames.frame(frame));
-            } catch (RuntimeException | JSONException broken) {
+            } catch (IOException | RuntimeException | JSONException broken) {
                 Log.w(TAG, "Grok Bot's face engine failed a frame; its face stops", broken);
                 running = false;
                 return;
@@ -212,6 +228,8 @@ final class GrokFace {
             File dir = context.getFilesDir(), temp = new File(dir, SCRIPT + ".new");
             try (FileOutputStream out = new FileOutputStream(temp)) { out.write(script); }
             if (!temp.renameTo(new File(dir, SCRIPT))) throw new IOException("Could not move " + temp + " into place");
+            // The pump's compiled copy of the last script; it would notice the change, but need not keep it.
+            new File(dir, SCRIPT + ".hbc").delete();
             try (FileOutputStream out = new FileOutputStream(new File(dir, VERSION))) { out.write(version.getBytes(StandardCharsets.UTF_8)); }
             Log.i(TAG, "Grok Bot's face engine stored from its bundle " + version + " (" + script.length + " bytes)");
         } catch (IOException failed) {
