@@ -14,16 +14,17 @@ import android.util.Log;
 import android.view.KeyEvent;
 
 /**
- * The steering wheel's voice key talks to Grok Bot. The unit's MCU sends the key as code 384,
- * which opens Google's voice search; Wend sends it to a code nothing handles (326, the unit's
- * unused "speech" key) through Hal9k's own key remap, so it shows in Hal9k's settings, and hears
- * that code. A press starts a call to the main Grok bot through Grok Bot's assistant, which
+ * The steering wheel's talk key talks to Grok Bot. This car's talk key is learned in the unit's
+ * wheel setup as Mute (code 258), so it mutes the unit; Wend sends it to a code nothing handles
+ * (326, the unit's unused "speech" key) through Hal9k's own key remap, so it shows in Hal9k's
+ * settings, and hears that code. Only the wheel's key frames are remapped: Android's own mute
+ * (the volume panel's) reaches the unit another way and still mutes. A press starts a call to the main Grok bot through Grok Bot's assistant, which
  * starts it without leaving Wend (the Grok bridge keeps its overlay unseen, and Wend shows the
  * call); a press during a call hangs up. Wend makes Grok Bot the unit's assistant for this.
  */
 final class GrokWheel {
     private static final String TAG = "Wend";
-    static final int VOICE = 384, SPARE = 326;
+    static final int TALK = 258, SPARE = 326;
     private static final int SLOTS = 10;
     private static final String[] ASSISTANT = {"GrokBotVoiceInteractionService", "GrokBotVoiceInteractionSessionService",
             "GrokBotRecognitionService", "AssistTrampolineActivity"};
@@ -42,10 +43,12 @@ final class GrokWheel {
         started = true;
         Context app = context.getApplicationContext();
         int slot = remap(app.getContentResolver());
-        Log.i(TAG, slot > 0 ? "The wheel's voice key (" + VOICE + ") comes to Wend as " + SPARE + " through Hal9k's key remap " + slot
-                : "The wheel's voice key is remapped by the driver in Hal9k's settings, or every remap slot is taken; it stays as it is");
+        Log.i(TAG, slot > 0 ? "The wheel's talk key (" + TALK + ") comes to Wend as " + SPARE + " through Hal9k's key remap " + slot
+                : "The wheel's talk key is remapped by the driver in Hal9k's settings, or every remap slot is taken; it stays as it is");
         mcu.listen("KeyDown", (type, report) -> {
-            if (report.getInt("value", -1) == SPARE) main.post(() -> press(app));
+            int key = report.getInt("value", -1);
+            Log.i(TAG, "Wheel key " + key + " (" + report + ")");
+            if (key == SPARE) main.post(() -> press(app));
         });
     }
 
@@ -80,7 +83,7 @@ final class GrokWheel {
         PackageManager pm = context.getPackageManager();
         try { pm.getApplicationInfo(GrokCalls.GROK, 0); }
         catch (PackageManager.NameNotFoundException none) {
-            Log.w(TAG, "The wheel's voice key wants Grok Bot, which is not installed; install it from Play");
+            Log.w(TAG, "The wheel's talk key wants Grok Bot, which is not installed; install it from Play");
             return Assistant.MISSING;
         }
         for (String part : ASSISTANT) {
@@ -111,19 +114,24 @@ final class GrokWheel {
     }
 
     /**
-     * Sends the voice key to {@link #SPARE} in Hal9k's key remap (its ten from/to slots), in the
-     * first free slot, keeping the driver's own remaps. @return the slot, or -1 when the driver
-     * already sends the voice key elsewhere or every slot is taken
+     * Sends the talk key to {@link #SPARE} in Hal9k's key remap (its ten from/to slots), in Wend's
+     * own slot (the one sending a key to {@link #SPARE}) or else the first free one, keeping the
+     * driver's own remaps. @return the slot, or -1 when the driver already sends the talk key
+     * elsewhere or every slot is taken
      */
     static int remap(ContentResolver settings) {
-        int free = -1;
+        int free = -1, own = -1;
         for (int slot = 1; slot <= SLOTS; slot++) {
             int from = number(Settings.System.getString(settings, "hal_key_replacement_from" + slot));
-            if (from == VOICE) return number(Settings.System.getString(settings, "hal_key_replacement_to" + slot)) == SPARE ? slot : -1;
+            int to = number(Settings.System.getString(settings, "hal_key_replacement_to" + slot));
+            if (from == TALK) return to == SPARE ? slot : -1;
+            if (to == SPARE && own < 0) own = slot;
             if (from <= 0 && free < 0) free = slot;
         }
+        // Wend's slot from before, for another key, takes the talk key.
+        if (own > 0) free = own;
         if (free < 0) return -1;
-        Settings.System.putString(settings, "hal_key_replacement_from" + free, String.valueOf(VOICE));
+        Settings.System.putString(settings, "hal_key_replacement_from" + free, String.valueOf(TALK));
         Settings.System.putString(settings, "hal_key_replacement_to" + free, String.valueOf(SPARE));
         return free;
     }
