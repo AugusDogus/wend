@@ -57,8 +57,15 @@ final class GrokAvatar extends View {
         bot(null);
     }
 
-    /** The bot's avatar recipe; null draws Grok Bot's default, a black blob. */
-    void bot(GrokCall.Bot bot) {
+    /**
+     * The bot's avatar recipe. Until the call says which bot it is (the bridge reads it from the
+     * call's screen a moment after the call starts), the bot of the last call: a call from the
+     * steering wheel is to the main bot every time, so its face starts right away and stays. With
+     * no call before, Grok Bot's default, a black blob.
+     */
+    void bot(GrokCall.Bot called) {
+        GrokCall.Bot bot = called != null ? called : lastBot(getContext());
+        if (called != null && called.id != null) rememberBot(getContext(), called);
         String nextShape = bot == null || bot.shape == null ? "blob" : bot.shape;
         String nextColor = bot == null || bot.color == null ? "black" : bot.color;
         // Grok Bot seeds a bot's face with its id, so its moves here are the app's.
@@ -121,8 +128,8 @@ final class GrokAvatar extends View {
         int size = Math.min(getWidth(), getHeight());
         String key = shapeName + "|" + colorName + "|" + seed + "|" + size;
         if (size <= 0 || !isAttachedToWindow() || !isShown() || key.equals(faceFor) && face != null) return;
+        // The last frame stays up until the new face's first: no blank between the two.
         if (face != null) face.release();
-        layers = null;
         faceFor = key;
         face = GrokFace.start(getContext(), shapeName, colorName, seed, size, next -> {
             layers = next;
@@ -262,6 +269,20 @@ final class GrokAvatar extends View {
             return 1;
         }
         return 1 - .9f * (float) Math.sin(f * Math.PI);
+    }
+
+    private static final String LAST_BOT = "grok-last-bot";
+
+    /** The bot of the last call, kept across restarts; null before the first. */
+    private static GrokCall.Bot lastBot(Context context) {
+        android.content.SharedPreferences stored = context.getSharedPreferences(LAST_BOT, Context.MODE_PRIVATE);
+        String id = stored.getString("id", null);
+        return id == null ? null : new GrokCall.Bot(stored.getString("name", ""), id, stored.getString("shape", null), stored.getString("color", null));
+    }
+
+    private static void rememberBot(Context context, GrokCall.Bot bot) {
+        context.getSharedPreferences(LAST_BOT, Context.MODE_PRIVATE).edit().putString("name", bot.name).putString("id", bot.id)
+                .putString("shape", bot.shape).putString("color", bot.color).apply();
     }
 
     private static float luminance(int color) {
