@@ -57,10 +57,16 @@ public final class GrokCalls extends ContentProvider {
 
     @Override public Bundle call(String method, String arg, Bundle extras) {
         boolean socketReport = "socket".equals(method), replay = "replay".equals(method);
-        boolean face = "face".equals(method), faceVersion = "faceVersion".equals(method);
-        if (!socketReport && !replay && !face && !faceVersion) return null;
+        boolean face = "face".equals(method), faceVersion = "faceVersion".equals(method), wheel = "wheel".equals(method);
+        if (!socketReport && !replay && !face && !faceVersion && !wheel) return null;
         Context context = getContext();
         int caller = Binder.getCallingUid();
+        if (wheel) {
+            // A press of the wheel's voice key, from adb's shell, for an Android without the unit's MCU.
+            if (caller != Process.SHELL_UID) throw new SecurityException("Only adb's shell may press the voice key for the wheel; uid " + caller);
+            main.post(() -> GrokWheel.press(context));
+            return null;
+        }
         if (replay) {
             if (caller != Process.SHELL_UID) throw new SecurityException("Only adb's shell may replay a Grok call; uid " + caller);
             replay(arg);

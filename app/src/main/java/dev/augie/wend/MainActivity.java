@@ -45,6 +45,8 @@ public final class MainActivity extends Activity {
         super.onCreate(savedInstanceState);
         settings = new LauncherSettings(getSharedPreferences(LauncherSettings.PREFERENCES, MODE_PRIVATE));
         AppCatalog.get(this); // Loads apps in the background so the drawer opens with them.
+        // The wheel's voice key calls Grok (GrokWheel); without the unit's MCU, nothing.
+        GrokWheel.start(this, HeadUnit.mcu());
         MapsTrips.ask(this);
         backdrop = new FrostedBackdrop(this);
         getWindow().addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
