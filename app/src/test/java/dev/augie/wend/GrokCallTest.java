@@ -108,6 +108,28 @@ public final class GrokCallTest {
         assertEquals(String.valueOf(GrokCall.MAX_LINES + 2), call.lines().get(GrokCall.MAX_LINES - 1).text);
     }
 
+    @Test public void theBridgeSaysWhichBotIsCalledAndWhetherTheCallIsMuted() {
+        call.report(GrokCall.Kind.CONNECT, 7, null, now);
+        assertTrue(message(7, "{\"type\":\"wend.bot\",\"name\":\"Juno\",\"shape\":\"cloud\",\"color\":\"orange\"}"));
+        assertEquals("Juno", call.bot().name);
+        assertEquals("cloud", call.bot().shape);
+        assertEquals("orange", call.bot().color);
+        assertFalse(call.muted());
+        assertTrue(message(7, "{\"type\":\"wend.muted\",\"muted\":true}"));
+        assertTrue(call.muted());
+    }
+
+    @Test public void aNewCallForgetsTheLastOnesBotAndMute() {
+        call.report(GrokCall.Kind.CONNECT, 7, null, now);
+        message(7, "{\"type\":\"wend.bot\",\"name\":\"Juno\"}");
+        message(7, "{\"type\":\"wend.muted\",\"muted\":true}");
+        call.report(GrokCall.Kind.CLOSED, 7, null, now);
+        now += GrokCall.REDIAL_MS + 1;
+        call.report(GrokCall.Kind.CONNECT, 8, null, now);
+        assertEquals(null, call.bot());
+        assertFalse(call.muted());
+    }
+
     @Test public void unreadableMessagesChangeNothing() {
         call.report(GrokCall.Kind.CONNECT, 7, null, now);
         assertFalse(message(7, "not json"));

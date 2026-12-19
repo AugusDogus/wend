@@ -36,6 +36,17 @@ final class GrokCall {
         }
     }
 
+    /** The bot called, as the Grok bridge reads it from the call's screen: its avatar's shape and color may be null. */
+    static final class Bot {
+        final String name, shape, color;
+
+        Bot(String name, String shape, String color) {
+            this.name = name;
+            this.shape = shape;
+            this.color = color;
+        }
+    }
+
     /** A call that reconnects within this keeps its transcript; a later one starts clean. */
     static final long REDIAL_MS = 10_000;
     static final int MAX_LINES = 6;
@@ -44,15 +55,26 @@ final class GrokCall {
     private int socket = -1;
     private long endedAt;
     private final List<Line> lines = new ArrayList<>();
+    private Bot bot;
+    private boolean muted;
 
     Phase phase() { return phase; }
 
     List<Line> lines() { return Collections.unmodifiableList(lines); }
 
+    /** The bot called, or null until the bridge says. */
+    Bot bot() { return bot; }
+
+    boolean muted() { return muted; }
+
     /** @return whether the phase or the transcript changed */
     boolean report(Kind kind, int socket, String data, long now) {
         if (kind == Kind.CONNECT) {
-            if (phase == Phase.ENDED && now - endedAt > REDIAL_MS || phase == Phase.NONE) lines.clear();
+            if (phase == Phase.ENDED && now - endedAt > REDIAL_MS || phase == Phase.NONE) {
+                lines.clear();
+                bot = null;
+                muted = false;
+            }
             this.socket = socket;
             phase = Phase.CONNECTING;
             return true;
@@ -75,6 +97,12 @@ final class GrokCall {
         catch (JSONException | NullPointerException unreadable) { return false; }
         String type = event.optString("type"), item = event.optString("item_id");
         switch (type) {
+            case "wend.bot":
+                bot = new Bot(event.optString("name"), event.optString("shape", null), event.optString("color", null));
+                return true;
+            case "wend.muted":
+                muted = event.optBoolean("muted");
+                return true;
             case "session.created":
             case "session.updated":
                 return phase == Phase.CONNECTING && to(Phase.LISTENING);
