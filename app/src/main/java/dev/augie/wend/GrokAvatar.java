@@ -119,7 +119,7 @@ final class GrokAvatar extends View {
     private void restartFace() {
         int size = Math.min(getWidth(), getHeight());
         String key = shapeName + "|" + colorName + "|" + seed + "|" + size;
-        if (size <= 0 || !isAttachedToWindow() || key.equals(faceFor) && face != null) return;
+        if (size <= 0 || !isAttachedToWindow() || !isShown() || key.equals(faceFor) && face != null) return;
         if (face != null) face.release();
         layers = null;
         faceFor = key;
@@ -131,6 +131,19 @@ final class GrokAvatar extends View {
         clock.cancel();
         face.state(engineState(phase));
         if (phase != GrokCall.Phase.NONE) face.resume();
+    }
+
+    /** Out of sight (the card hidden after the call), the engine and its process go; back in sight, they start again. */
+    @Override public void onVisibilityAggregated(boolean visible) {
+        super.onVisibilityAggregated(visible);
+        if (visible) {
+            restartFace();
+            return;
+        }
+        if (face != null) face.release();
+        face = null;
+        faceFor = null;
+        layers = null;
     }
 
     @Override protected void onSizeChanged(int w, int h, int oldw, int oldh) {
@@ -167,7 +180,8 @@ final class GrokAvatar extends View {
             for (GrokFace.Layer layer : frame.layers) {
                 // The head's layers (body, eyes) fade together, as one group.
                 if (layer.head && !inHead && frame.headOpacity < 1) {
-                    canvas.saveLayerAlpha(null, Math.round(255 * frame.headOpacity));
+                    // Bounded to the engine's whole canvas, which overhangs the view: unbounded, the layer would cut it at the view's edge.
+                    canvas.saveLayerAlpha(-size, -size, 2 * size, 2 * size, Math.round(255 * frame.headOpacity));
                     inHead = true;
                 } else if (!layer.head && inHead) {
                     canvas.restore();
