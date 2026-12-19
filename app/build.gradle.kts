@@ -34,6 +34,8 @@ android {
     testOptions { unitTests.isIncludeAndroidResources = true }
 }
 dependencies {
+    // Runs Grok Bot's own face engine, which the Grok bridge makes from Grok Bot's bundle (GrokFace).
+    implementation("app.cash.quickjs:quickjs-android:0.9.2")
     compileOnly(project(":platform-stubs"))
     testImplementation(project(":platform-stubs"))
     testImplementation("junit:junit:4.13.2")

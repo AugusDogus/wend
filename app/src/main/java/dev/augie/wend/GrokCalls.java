@@ -16,7 +16,8 @@ import java.util.Arrays;
 import java.util.List;
 
 /**
- * Where the Grok bridge module, inside Grok Bot, reports its voice call's realtime socket: each
+ * Where the Grok bridge module, inside Grok Bot, reports its voice call's realtime socket (and
+ * hands over Grok Bot's face engine, {@link GrokFace}): each
  * connect, open, message (audio left out), close and failure, as method {@code socket} with
  * extras {@code kind} (a {@link GrokCall.Kind} name), {@code id} and {@code data}. Only Grok Bot
  * may report; adb's shell may also replay a scripted call ({@link #replay}). Wend's call is
@@ -56,7 +57,8 @@ public final class GrokCalls extends ContentProvider {
 
     @Override public Bundle call(String method, String arg, Bundle extras) {
         boolean socketReport = "socket".equals(method), replay = "replay".equals(method);
-        if (!socketReport && !replay) return null;
+        boolean face = "face".equals(method), faceVersion = "faceVersion".equals(method);
+        if (!socketReport && !replay && !face && !faceVersion) return null;
         Context context = getContext();
         int caller = Binder.getCallingUid();
         if (replay) {
@@ -68,6 +70,16 @@ public final class GrokCalls extends ContentProvider {
         if (callers == null || !Arrays.asList(callers).contains(GROK)) {
             throw new SecurityException("Only " + GROK + " may report Grok Bot's call to Wend; uid " + caller
                     + " is " + Arrays.toString(callers));
+        }
+        // Grok Bot's face engine, made by the bridge from Grok Bot's own bundle (GrokFace).
+        if (faceVersion) {
+            Bundle answer = new Bundle();
+            answer.putString("version", GrokFace.version(context));
+            return answer;
+        }
+        if (face) {
+            GrokFace.store(context, arg, extras == null ? null : extras.getByteArray("gzip"));
+            return null;
         }
         GrokCall.Kind kind;
         try { kind = GrokCall.Kind.valueOf(extras == null ? "" : extras.getString("kind", "")); }
