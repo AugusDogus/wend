@@ -59,6 +59,13 @@ public final class GrokBridge implements IXposedHookLoadPackage {
                     if (dialog != null && dialog.getWindow() != null) screen.overlay((android.view.View) param.args[0], dialog.getWindow());
                 }
             });
+            // Home closes the assistant's session, and with it the (unseen) call bar whose buttons
+            // Wend presses: while a call lasts, the session stays, so Wend can still hang up.
+            XposedHelpers.findAndHookMethod(android.service.voice.VoiceInteractionSession.class, "doHide", new XC_MethodHook() {
+                @Override protected void beforeHookedMethod(MethodHookParam param) {
+                    if (screen.inCall()) param.setResult(null);
+                }
+            });
             XposedHelpers.findAndHookMethod(android.app.Activity.class, "onResume", new XC_MethodHook() {
                 @Override protected void afterHookedMethod(MethodHookParam param) { screen.shown((android.app.Activity) param.thisObject); }
             });
@@ -75,7 +82,11 @@ public final class GrokBridge implements IXposedHookLoadPackage {
             });
             XposedHelpers.findAndHookMethod(SOCKETS, lpparam.classLoader, "sendEvent", String.class,
                     "com.facebook.react.bridge.ReadableMap", new XC_MethodHook() {
-                @Override protected void beforeHookedMethod(MethodHookParam param) { socketEvent((String) param.args[0], param.args[1]); }
+                @Override protected void beforeHookedMethod(MethodHookParam param) {
+                    try { screen.react(XposedHelpers.callMethod(param.thisObject, "getReactApplicationContext")); }
+                    catch (Throwable none) { /* hang-up by link is off */ }
+                    socketEvent((String) param.args[0], param.args[1]);
+                }
             });
             XposedBridge.log(TAG + ": watching Grok Bot's call socket for Wend");
         } catch (Throwable error) {
@@ -88,10 +99,17 @@ public final class GrokBridge implements IXposedHookLoadPackage {
             String service = "expo.modules.voicecall.VoiceCallForegroundService";
             XposedHelpers.findAndHookMethod(service, lpparam.classLoader, "onStartCommand", android.content.Intent.class, int.class, int.class,
                     new XC_MethodHook() {
-                @Override protected void afterHookedMethod(MethodHookParam param) { report("CALL_STARTED", -1, null); }
+                @Override protected void afterHookedMethod(MethodHookParam param) {
+                    android.content.Intent intent = (android.content.Intent) param.args[0];
+                    report("CALL_STARTED", -1, null);
+                    if (app != null && intent != null) screen.callStarted(app, intent.getStringExtra("title"));
+                }
             });
             XposedHelpers.findAndHookMethod(service, lpparam.classLoader, "onDestroy", new XC_MethodHook() {
-                @Override protected void beforeHookedMethod(MethodHookParam param) { report("CALL_ENDED", -1, null); }
+                @Override protected void beforeHookedMethod(MethodHookParam param) {
+                    report("CALL_ENDED", -1, null);
+                    screen.callEnded();
+                }
             });
         } catch (Throwable error) {
             XposedBridge.log(TAG + ": Grok Bot's call service was not found or changed; Wend shows a dropped line as the call's end: " + error);

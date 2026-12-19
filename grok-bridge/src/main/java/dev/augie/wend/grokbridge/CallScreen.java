@@ -39,6 +39,10 @@ final class CallScreen {
     private WeakReference<Activity> shown = new WeakReference<>(null);
     /** Grok Bot's assistant overlay, kept laid out but unseen while it holds a call Wend shows. */
     private WeakReference<View> overlay = new WeakReference<>(null);
+    /** The bot in the call now (from the call service's title), its id for the call link; null between calls. */
+    private volatile String botId;
+    /** Grok Bot's React context, to hand its JavaScript a link as Android would, without its screen. */
+    private volatile Object react;
     /** Whether this call is muted, once a press has set it: the button's label lags while Grok Bot is out of sight. */
     private Boolean muted;
 
@@ -69,7 +73,11 @@ final class CallScreen {
                 String what = intent.getStringExtra("do");
                 boolean wasMuted = muted != null ? muted : isMuted();
                 boolean pressed = "hangup".equals(what) ? press("Hang up") : "mute".equals(what) && (press("Mute") || press("Unmute"));
-                android.util.Log.i(GrokBridge.TAG, "Wend asked to " + what + (pressed ? "; pressed" : "; no such button on Grok Bot's last screen"));
+                // No call bar up (its overlay gone, as after a dropped line): Grok Bot's own call
+                // link, sent again for a live call, ends it.
+                boolean linked = !pressed && "hangup".equals(what) && link("grokbot://app/v1/voice-call?id=" + botId);
+                android.util.Log.i(GrokBridge.TAG, "Wend asked to " + what + (pressed ? "; pressed" : linked ? "; sent the call's link"
+                        : "; no such button on Grok Bot's last screen, and no call link to send"));
                 if (pressed && "mute".equals(what)) {
                     muted = !wasMuted;
                     tellMuted(muted);
@@ -79,10 +87,54 @@ final class CallScreen {
     }
 
     /** As a call starts: which bot it is, from the avatar the call shows, with its avatar recipe. */
+    void react(Object context) { if (react == null) react = context; }
+
+    /**
+     * Grok Bot's call service starts, titled with the bot's name: Wend hears which bot, with its
+     * avatar recipe from the roster, before any screen shows it. A repeat start (the service is
+     * started again to update its notification) is ignored.
+     */
+    void callStarted(Application app, String title) {
+        if (main == null || title == null || title.isEmpty()) return;
+        main.post(() -> {
+            String[] recipe = recipe(app, title);
+            String id = recipe == null ? null : recipe[0];
+            if (id != null && id.equals(botId)) return;
+            botId = id;
+            muted = null;
+            try {
+                JSONObject bot = new JSONObject().put("type", "wend.bot").put("name", title);
+                if (recipe != null) bot.put("id", recipe[0]).put("shape", recipe[1]).put("color", recipe[2]);
+                tell.accept(bot.toString());
+            } catch (JSONException impossible) { throw new IllegalStateException(impossible); }
+        });
+    }
+
+    void callEnded() { if (main != null) main.post(() -> botId = null); }
+
+    /** Whether a call is under way, as Grok Bot's call service says. */
+    boolean inCall() { return botId != null; }
+
+    /** Hands Grok Bot's JavaScript {@code url} as Android does a link (React Native's "url" event). */
+    private boolean link(String url) {
+        Object context = react;
+        if (context == null || botId == null) return false;
+        try {
+            ClassLoader loader = context.getClass().getClassLoader();
+            Object map = loader.loadClass("com.facebook.react.bridge.Arguments").getMethod("createMap").invoke(null);
+            map.getClass().getMethod("putString", String.class, String.class).invoke(map, "url", url);
+            de.robv.android.xposed.XposedHelpers.callMethod(context, "emitDeviceEvent", "url", map);
+            return true;
+        } catch (Throwable failed) {
+            android.util.Log.w(GrokBridge.TAG, "Could not hand Grok Bot its call link; the call goes on", failed);
+            return false;
+        }
+    }
+
     void tellBot(Application app) {
         if (main == null) return;
-        main.post(() -> muted = null);
         main.postDelayed(() -> {
+            if (botId != null) return; // The call service has said which bot.
             View avatar = find(root(), view -> describedEnding(view, " avatar"));
             if (avatar == null) return;
             String label = avatar.getContentDescription().toString();
