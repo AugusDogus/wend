@@ -48,6 +48,8 @@ public final class GrokBridge implements IXposedHookLoadPackage {
                 @Override protected void afterHookedMethod(MethodHookParam param) {
                     app = (Application) param.args[0];
                     screen.listen(app);
+                    Application started = app;
+                    new Thread(() -> FaceMaker.make(started), "wend-grok-face").start();
                 }
             });
             XposedHelpers.findAndHookMethod(android.app.Activity.class, "onResume", new XC_MethodHook() {
