@@ -36,8 +36,9 @@ import static org.junit.Assert.assertTrue;
 @RunWith(RobolectricTestRunner.class)
 @Config(sdk = 29)
 public class MediaPanelTest {
-    /** The open-app button and whether it shows: the one view described "Open …", or null. */
+    /** The open-app button, shown: the one visible view described "Open …", or null. */
     private static android.widget.TextView openButton(View view) {
+        if (view.getVisibility() != View.VISIBLE) return null;
         if (view instanceof android.widget.TextView && ((android.widget.TextView) view).getText().length() > 0
                 && view.getContentDescription() != null && view.getContentDescription().toString().startsWith("Open ")) {
             return (android.widget.TextView) view;

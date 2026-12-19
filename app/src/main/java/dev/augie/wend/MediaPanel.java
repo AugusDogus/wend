@@ -370,7 +370,8 @@ final class MediaPanel extends LinearLayout {
             setBackground(Ui.glass(getContext(), glass));
             video.invalidateCorners();
         }
-        openApp.setVisibility(label == null ? GONE : VISIBLE);
+        // Unseen but in place: the card keeps its layout, art and controls where they always are.
+        openApp.setVisibility(label == null ? INVISIBLE : VISIBLE);
         openApp.setText(label);
         openApp.setContentDescription(label == null ? null : "Open " + label);
         if (appIcon != null) {
