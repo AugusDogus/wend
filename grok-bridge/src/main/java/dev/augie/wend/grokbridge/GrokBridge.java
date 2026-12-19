@@ -52,6 +52,13 @@ public final class GrokBridge implements IXposedHookLoadPackage {
                     new Thread(() -> FaceMaker.make(started), "wend-grok-face").start();
                 }
             });
+            // Grok Bot's assistant overlay (a voice interaction session) sets its content as it shows.
+            XposedHelpers.findAndHookMethod(android.service.voice.VoiceInteractionSession.class, "setContentView", android.view.View.class, new XC_MethodHook() {
+                @Override protected void afterHookedMethod(MethodHookParam param) {
+                    android.app.Dialog dialog = ((android.service.voice.VoiceInteractionSession) param.thisObject).getWindow();
+                    if (dialog != null && dialog.getWindow() != null) screen.overlay((android.view.View) param.args[0], dialog.getWindow());
+                }
+            });
             XposedHelpers.findAndHookMethod(android.app.Activity.class, "onResume", new XC_MethodHook() {
                 @Override protected void afterHookedMethod(MethodHookParam param) { screen.shown((android.app.Activity) param.thisObject); }
             });

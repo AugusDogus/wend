@@ -37,6 +37,8 @@ final class CallScreen {
     private Handler main;
     private final Consumer<String> tell;
     private WeakReference<Activity> shown = new WeakReference<>(null);
+    /** Grok Bot's assistant overlay, kept laid out but unseen while it holds a call Wend shows. */
+    private WeakReference<View> overlay = new WeakReference<>(null);
     /** Whether this call is muted, once a press has set it: the button's label lags while Grok Bot is out of sight. */
     private Boolean muted;
 
@@ -44,6 +46,20 @@ final class CallScreen {
     CallScreen(Consumer<String> tell) { this.tell = tell; }
 
     void shown(Activity activity) { shown = new WeakReference<>(activity); }
+
+    /**
+     * Grok Bot's assistant overlay, which started a call over Wend: Wend shows the call, so the
+     * overlay's window is made unseen and untouchable, but stays, as its buttons hold the call.
+     */
+    void overlay(View content, android.view.Window window) {
+        overlay = new WeakReference<>(content);
+        android.view.WindowManager.LayoutParams params = window.getAttributes();
+        params.alpha = 0;
+        params.flags |= android.view.WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE
+                | android.view.WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE;
+        params.dimAmount = 0;
+        window.setAttributes(params);
+    }
 
     /** Takes Wend's presses: {@code do} is {@code mute} (which toggles) or {@code hangup}. */
     void listen(Application app) {
@@ -96,7 +112,10 @@ final class CallScreen {
         return button != null && button.performAccessibilityAction(AccessibilityNodeInfo.ACTION_CLICK, null);
     }
 
+    /** Where the call's controls are: the assistant overlay while it is up, else Grok Bot's last screen. */
     private View root() {
+        View content = overlay.get();
+        if (content != null && content.isAttachedToWindow()) return content.getRootView();
         Activity activity = shown.get();
         return activity == null ? null : activity.getWindow().getDecorView();
     }
