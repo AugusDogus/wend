@@ -61,7 +61,8 @@ final class GrokAvatar extends View {
     void bot(GrokCall.Bot bot) {
         String nextShape = bot == null || bot.shape == null ? "blob" : bot.shape;
         String nextColor = bot == null || bot.color == null ? "black" : bot.color;
-        String nextSeed = bot == null ? "" : bot.name;
+        // Grok Bot seeds a bot's face with its id, so its moves here are the app's.
+        String nextSeed = bot == null ? "" : bot.id != null ? bot.id : bot.name;
         if (nextShape.equals(shapeName) && nextColor.equals(colorName) && nextSeed.equals(seed)) return;
         seed = nextSeed;
         shapeName = nextShape;

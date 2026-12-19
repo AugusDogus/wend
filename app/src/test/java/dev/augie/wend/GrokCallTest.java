@@ -110,8 +110,9 @@ public final class GrokCallTest {
 
     @Test public void theBridgeSaysWhichBotIsCalledAndWhetherTheCallIsMuted() {
         call.report(GrokCall.Kind.CONNECT, 7, null, now);
-        assertTrue(message(7, "{\"type\":\"wend.bot\",\"name\":\"Juno\",\"shape\":\"cloud\",\"color\":\"orange\"}"));
+        assertTrue(message(7, "{\"type\":\"wend.bot\",\"name\":\"Juno\",\"id\":\"9f1c\",\"shape\":\"cloud\",\"color\":\"orange\"}"));
         assertEquals("Juno", call.bot().name);
+        assertEquals("9f1c", call.bot().id);
         assertEquals("cloud", call.bot().shape);
         assertEquals("orange", call.bot().color);
         assertFalse(call.muted());

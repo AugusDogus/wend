@@ -36,12 +36,13 @@ final class GrokCall {
         }
     }
 
-    /** The bot called, as the Grok bridge reads it from the call's screen: its avatar's shape and color may be null. */
+    /** The bot called, as the Grok bridge reads it from the call's screen: its id (its face's seed), shape and color may be null. */
     static final class Bot {
-        final String name, shape, color;
+        final String name, id, shape, color;
 
-        Bot(String name, String shape, String color) {
+        Bot(String name, String id, String shape, String color) {
             this.name = name;
+            this.id = id;
             this.shape = shape;
             this.color = color;
         }
@@ -98,7 +99,7 @@ final class GrokCall {
         String type = event.optString("type"), item = event.optString("item_id");
         switch (type) {
             case "wend.bot":
-                bot = new Bot(event.optString("name"), event.optString("shape", null), event.optString("color", null));
+                bot = new Bot(event.optString("name"), event.optString("id", null), event.optString("shape", null), event.optString("color", null));
                 return true;
             case "wend.muted":
                 muted = event.optBoolean("muted");

@@ -74,7 +74,7 @@ final class CallScreen {
             String[] recipe = recipe(app, name);
             try {
                 JSONObject bot = new JSONObject().put("type", "wend.bot").put("name", name);
-                if (recipe != null) bot.put("shape", recipe[0]).put("color", recipe[1]);
+                if (recipe != null) bot.put("id", recipe[0]).put("shape", recipe[1]).put("color", recipe[2]);
                 tell.accept(bot.toString());
             } catch (JSONException impossible) { throw new IllegalStateException(impossible); }
         }, 300);
@@ -101,13 +101,13 @@ final class CallScreen {
         return activity == null ? null : activity.getWindow().getDecorView();
     }
 
-    /** The bot's {shape, color} in the app's roster snapshot, or null. */
+    /** The bot's {id, shape, color} in the app's roster snapshot, or null. Grok Bot seeds the bot's face with its id. */
     private static String[] recipe(Context app, String name) {
         try {
             String roster = new String(Files.readAllBytes(new File(app.getApplicationInfo().dataDir, ROSTER).toPath()), StandardCharsets.UTF_8);
-            Matcher match = Pattern.compile("\"name\":" + Pattern.quote(JSONObject.quote(name))
+            Matcher match = Pattern.compile("\"id\":\"([0-9a-fA-F-]+)\",\"name\":" + Pattern.quote(JSONObject.quote(name))
                     + ",\"description\":\"(?:[^\"\\\\]|\\\\.)*\",\"avatarShape\":\"(\\w+)\",\"avatarColor\":\"(\\w+)\"").matcher(roster);
-            return match.find() ? new String[]{match.group(1), match.group(2)} : null;
+            return match.find() ? new String[]{match.group(1), match.group(2), match.group(3)} : null;
         } catch (java.io.IOException | RuntimeException unreadable) {
             return null;
         }
