@@ -21,7 +21,8 @@ import java.util.Set;
  * keeps for its JavaScript. This watches that module's {@code connect} for the call's socket and
  * its {@code sendEvent} for the socket's open, messages, close and failure, and reports them to
  * Wend's {@code dev.augie.wend.grokcall} provider (see Wend's {@code GrokCalls}), audio left out
- * ({@link RealtimeFilter}). It changes nothing Grok Bot does.
+ * ({@link RealtimeFilter}); with them, which bot is called and whether the call is muted, and it
+ * presses the call's own mute and hang-up for Wend ({@link CallScreen}). It changes nothing else.
  */
 public final class GrokBridge implements IXposedHookLoadPackage {
     static final String TAG = "wend-grok-bridge";
@@ -29,18 +30,28 @@ public final class GrokBridge implements IXposedHookLoadPackage {
     private static final String SOCKETS = "com.facebook.react.modules.websocket.WebSocketModule";
 
     private final Set<Integer> calls = new HashSet<>();
-    /** PROTOTYPE: the clips Grok Bot's player has played, each logged once, to learn the avatar's. */
-    private final Set<String> clips = new HashSet<>();
     private final RealtimeFilter filter = new RealtimeFilter();
     private Handler worker;
     private Application app;
     private boolean failureLogged;
+    /** The socket of the call now, for the screen's reports. */
+    private volatile int callSocket = -1;
+    private final CallScreen screen = new CallScreen(event -> {
+        int socket = callSocket;
+        if (socket >= 0) report("MESSAGE", socket, event);
+    });
 
     @Override public void handleLoadPackage(LoadPackageParam lpparam) {
         if (!GROK.equals(lpparam.packageName) || !GROK.equals(lpparam.processName)) return;
         try {
             XposedHelpers.findAndHookMethod(Instrumentation.class, "callApplicationOnCreate", Application.class, new XC_MethodHook() {
-                @Override protected void afterHookedMethod(MethodHookParam param) { app = (Application) param.args[0]; }
+                @Override protected void afterHookedMethod(MethodHookParam param) {
+                    app = (Application) param.args[0];
+                    screen.listen(app);
+                }
+            });
+            XposedHelpers.findAndHookMethod(android.app.Activity.class, "onResume", new XC_MethodHook() {
+                @Override protected void afterHookedMethod(MethodHookParam param) { screen.shown((android.app.Activity) param.thisObject); }
             });
             XposedHelpers.findAndHookMethod(SOCKETS, lpparam.classLoader, "connect", String.class,
                     "com.facebook.react.bridge.ReadableArray", "com.facebook.react.bridge.ReadableMap", double.class, new XC_MethodHook() {
@@ -48,7 +59,9 @@ public final class GrokBridge implements IXposedHookLoadPackage {
                     if (!RealtimeFilter.isCall((String) param.args[0])) return;
                     int socket = (int) (double) (Double) param.args[3];
                     synchronized (calls) { calls.add(socket); }
+                    callSocket = socket;
                     report("CONNECT", socket, null);
+                    if (app != null) screen.tellBot(app);
                 }
             });
             XposedHelpers.findAndHookMethod(SOCKETS, lpparam.classLoader, "sendEvent", String.class,
@@ -58,21 +71,6 @@ public final class GrokBridge implements IXposedHookLoadPackage {
             XposedBridge.log(TAG + ": watching Grok Bot's call socket for Wend");
         } catch (Throwable error) {
             XposedBridge.log(TAG + ": React Native's WebSocketModule was not found or changed; Wend shows no Grok call, Grok Bot works as without it: " + error);
-        }
-        try {
-            // PROTOTYPE: which clips expo-video plays (the bot's avatar among them), logged.
-            XposedHelpers.findAndHookMethod("expo.modules.video.records.VideoSource", lpparam.classLoader, "getUri", new XC_MethodHook() {
-                @Override protected void afterHookedMethod(MethodHookParam param) {
-                    Object uri = param.getResult();
-                    if (uri == null) return;
-                    String text = uri.toString();
-                    boolean first;
-                    synchronized (clips) { first = clips.add(text); }
-                    if (first) android.util.Log.i(TAG, "clip " + text);
-                }
-            });
-        } catch (Throwable error) {
-            XposedBridge.log(TAG + ": expo-video's VideoSource was not found; no clips logged: " + error);
         }
     }
 
