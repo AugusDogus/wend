@@ -36,24 +36,45 @@ import org.json.JSONObject;
 final class GrokFace {
     private static final String TAG = "Wend", SCRIPT = "grok-face.js", VERSION = "grok-face.version";
     private static final long FRAME_MS = 33;
+    /** The engine's paper, which shows through as the eyes: white, as in Grok Bot and on CarPlay. */
+    private static final String PAPER = "#FFFFFF";
     private static final List<Runnable> changes = new ArrayList<>();
 
-    /** One filled shape of a frame, drawn in order. */
+    /**
+     * One filled shape of a frame, drawn in order: in {@code matrix} (null for none), clipped to
+     * {@code clip} (the body, for an eye; null for none) in the same matrix, and part of the head,
+     * whose run of layers fades as one group.
+     */
     static final class Layer {
-        final Path path;
+        final Path path, clip;
         final int color;
         final Matrix matrix;
+        final boolean head;
 
-        Layer(Path path, int color, Matrix matrix) {
+        Layer(Path path, int color, Matrix matrix, Path clip, boolean head) {
             this.path = path;
             this.color = color;
             this.matrix = matrix;
+            this.clip = clip;
+            this.head = head;
+        }
+    }
+
+    /** A frame: its layers on a canvas placed {@code offset} pixels from the box's corner (it overhangs the box), and the head's opacity. */
+    static final class Frame {
+        final float offset, headOpacity;
+        final List<Layer> layers;
+
+        Frame(float offset, float headOpacity, List<Layer> layers) {
+            this.offset = offset;
+            this.headOpacity = headOpacity;
+            this.layers = layers;
         }
     }
 
     interface Frames {
         /** A new frame, main thread. */
-        void frame(List<Layer> layers);
+        void frame(Frame frame);
     }
 
     private final Handler worker, main = new Handler(Looper.getMainLooper());
@@ -75,7 +96,7 @@ final class GrokFace {
                 js = QuickJs.create();
                 js.evaluate(script, SCRIPT);
                 face = ((Number) js.evaluate("GrokFace.create(" + JSONObject.quote(shape) + "," + JSONObject.quote(color) + ","
-                        + JSONObject.quote(seed) + "," + sizePx + ")", "create")).intValue();
+                        + JSONObject.quote(seed) + "," + sizePx + "," + JSONObject.quote(PAPER) + ")", "create")).intValue();
             } catch (RuntimeException broken) {
                 Log.w(TAG, "Grok Bot's face engine did not start (" + shape + ", " + color + "); the call card shows the bot still", broken);
                 release();
@@ -133,8 +154,8 @@ final class GrokFace {
             long now = SystemClock.uptimeMillis();
             try {
                 Object json = js.evaluate("GrokFace.frame(" + face + "," + (now - last) + ")", "frame");
-                List<Layer> layers = layers(String.valueOf(json));
-                main.post(() -> frames.frame(layers));
+                Frame frame = frame(String.valueOf(json));
+                main.post(() -> frames.frame(frame));
             } catch (RuntimeException | JSONException broken) {
                 Log.w(TAG, "Grok Bot's face engine failed a frame; its face stops", broken);
                 running = false;
@@ -145,9 +166,13 @@ final class GrokFace {
         }
     };
 
-    /** A frame's {@code {"layers":[{"d","fill","opacity","transform"}]}} as paths with their paint. */
-    static List<Layer> layers(String json) throws JSONException {
-        JSONArray layers = new JSONObject(json).getJSONArray("layers");
+    /**
+     * A frame as the engine gives it: {@code {"offset","headOpacity","layers":[{"d","fill","opacity",
+     * "transform":[a,b,c,d,e,f]|null,"clip":[d...],"head"}]}}.
+     */
+    static Frame frame(String json) throws JSONException {
+        JSONObject frame = new JSONObject(json);
+        JSONArray layers = frame.getJSONArray("layers");
         List<Layer> out = new ArrayList<>(layers.length());
         for (int i = 0; i < layers.length(); i++) {
             JSONObject layer = layers.getJSONObject(i);
@@ -161,9 +186,16 @@ final class GrokFace {
                 matrix.setValues(new float[]{(float) t.getDouble(0), (float) t.getDouble(2), (float) t.getDouble(4),
                         (float) t.getDouble(1), (float) t.getDouble(3), (float) t.getDouble(5), 0, 0, 1});
             }
-            out.add(new Layer(SvgPath.parse(layer.getString("d")), color, matrix));
+            JSONArray clips = layer.optJSONArray("clip");
+            Path clip = null;
+            if (clips != null && clips.length() > 0) {
+                // The union of the body's paths, each filled nonzero.
+                clip = SvgPath.parse(clips.getString(0));
+                for (int c = 1; c < clips.length(); c++) clip.op(SvgPath.parse(clips.getString(c)), Path.Op.UNION);
+            }
+            out.add(new Layer(SvgPath.parse(layer.getString("d")), color, matrix, clip, layer.optBoolean("head")));
         }
-        return Collections.unmodifiableList(out);
+        return new Frame((float) frame.optDouble("offset", 0), (float) frame.optDouble("headOpacity", 1), Collections.unmodifiableList(out));
     }
 
     /** Which Grok Bot bundle the stored engine was made from, or null for none. */

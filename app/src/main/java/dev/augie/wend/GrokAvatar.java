@@ -43,7 +43,7 @@ final class GrokAvatar extends View {
     /** Grok Bot's engine for this bot at this size, and its latest frame; null without it. */
     private GrokFace face;
     private String faceFor;
-    private List<GrokFace.Layer> layers;
+    private GrokFace.Frame layers;
     private String seed = "";
     private final Runnable engineChanged = this::restartFace;
 
@@ -157,22 +157,30 @@ final class GrokAvatar extends View {
 
     @Override protected void onDraw(Canvas canvas) {
         if (face != null) {
-            // Grok Bot's own frame, drawn in a square centered in the view.
-            List<GrokFace.Layer> frame = layers;
+            // Grok Bot's own frame: its canvas overhangs the box, which is centered in the view.
+            GrokFace.Frame frame = layers;
             if (frame == null) return;
             int size = Math.min(getWidth(), getHeight());
             canvas.save();
-            canvas.translate((getWidth() - size) / 2f, (getHeight() - size) / 2f);
-            for (GrokFace.Layer layer : frame) {
-                layerPaint.setColor(layer.color);
-                if (layer.matrix == null) canvas.drawPath(layer.path, layerPaint);
-                else {
-                    canvas.save();
-                    canvas.concat(layer.matrix);
-                    canvas.drawPath(layer.path, layerPaint);
+            canvas.translate((getWidth() - size) / 2f + frame.offset, (getHeight() - size) / 2f + frame.offset);
+            boolean inHead = false;
+            for (GrokFace.Layer layer : frame.layers) {
+                // The head's layers (body, eyes) fade together, as one group.
+                if (layer.head && !inHead && frame.headOpacity < 1) {
+                    canvas.saveLayerAlpha(null, Math.round(255 * frame.headOpacity));
+                    inHead = true;
+                } else if (!layer.head && inHead) {
                     canvas.restore();
+                    inHead = false;
                 }
+                layerPaint.setColor(layer.color);
+                canvas.save();
+                if (layer.matrix != null) canvas.concat(layer.matrix);
+                if (layer.clip != null) canvas.clipPath(layer.clip);
+                canvas.drawPath(layer.path, layerPaint);
+                canvas.restore();
             }
+            if (inHead) canvas.restore();
             canvas.restore();
             return;
         }

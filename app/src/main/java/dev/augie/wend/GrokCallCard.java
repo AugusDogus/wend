@@ -47,6 +47,8 @@ final class GrokCallCard extends FrameLayout {
         LinearLayout column = new LinearLayout(context);
         column.setOrientation(LinearLayout.VERTICAL);
         column.setGravity(Gravity.CENTER_HORIZONTAL);
+        // Grok Bot's face overhangs its box as it moves; the card's glass still ends at its edge.
+        column.setClipChildren(false);
         column.setPadding(space * 2, space * 2, space * 2, space * 2);
         status = new TextView(context);
         status.setTextColor(Ui.TEXT);
