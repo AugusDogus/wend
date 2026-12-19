@@ -40,6 +40,14 @@ public final class GrokCalls extends ContentProvider {
 
     static void stop(Listener listener) { listeners.remove(listener); }
 
+    /**
+     * Asks the Grok bridge, inside Grok Bot, to press the call's own {@code what}: {@code mute}
+     * (which toggles) or {@code hangup}. Only the system may ask; without the bridge nothing happens.
+     */
+    static void control(android.content.Context context, String what) {
+        context.sendBroadcast(new android.content.Intent("dev.augie.wend.grokbridge.CONTROL").setPackage(GROK).putExtra("do", what));
+    }
+
     /** Applies one report to the call and tells the listeners if it changed; main thread. */
     static void report(GrokCall.Kind kind, int socket, String data, long now) {
         if (!call.report(kind, socket, data, now)) return;
