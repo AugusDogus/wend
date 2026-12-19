@@ -69,6 +69,9 @@ final class GrokCall {
 
     Phase phase() { return phase; }
 
+    /** The call's socket now, or -1. */
+    int socket() { return socket; }
+
     List<Line> lines() { return Collections.unmodifiableList(lines); }
 
     /** The driver hangs up (Wend's button, the wheel's key). */

@@ -56,6 +56,44 @@ public final class GrokCalls extends ContentProvider {
         for (Listener listener : new ArrayList<>(listeners)) listener.callChanged(call);
     }
 
+    private static final long ALIVE_CHECK_MS = 3000;
+    private static final Handler checks = new Handler(Looper.getMainLooper());
+    private static Context appContext;
+
+    /**
+     * While a call shows, checks every few seconds that Grok Bot's call service still runs: Grok
+     * Bot killed or crashed mid-call says nothing, and Wend would show the call, and take a press
+     * of the talk key as its hang-up, forever.
+     */
+    private static final Runnable aliveCheck = new Runnable() {
+        @Override public void run() {
+            GrokCall.Phase phase = call.phase();
+            if (phase == GrokCall.Phase.NONE || phase == GrokCall.Phase.ENDED || appContext == null) return;
+            if (!callServiceRuns(appContext)) {
+                android.util.Log.i("Wend", "Grok Bot's call service is gone without saying so; Wend ends the call");
+                report(GrokCall.Kind.CLOSED, call.socket(), null, SystemClock.elapsedRealtime());
+                report(GrokCall.Kind.CALL_ENDED, -1, null, SystemClock.elapsedRealtime());
+                return;
+            }
+            checks.postDelayed(this, ALIVE_CHECK_MS);
+        }
+    };
+
+    private static void watchAlive(Context context) {
+        appContext = context.getApplicationContext();
+        checks.removeCallbacks(aliveCheck);
+        checks.postDelayed(aliveCheck, ALIVE_CHECK_MS);
+    }
+
+    @SuppressWarnings("deprecation") // Wend runs as the system: it sees every app's services.
+    static boolean callServiceRuns(Context context) {
+        android.app.ActivityManager manager = context.getSystemService(android.app.ActivityManager.class);
+        for (android.app.ActivityManager.RunningServiceInfo service : manager.getRunningServices(Integer.MAX_VALUE)) {
+            if (GROK.equals(service.service.getPackageName()) && service.service.getClassName().endsWith("VoiceCallForegroundService")) return true;
+        }
+        return false;
+    }
+
     @Override public Bundle call(String method, String arg, Bundle extras) {
         boolean socketReport = "socket".equals(method), replay = "replay".equals(method);
         boolean face = "face".equals(method), faceVersion = "faceVersion".equals(method), wheel = "wheel".equals(method);
@@ -99,7 +137,10 @@ public final class GrokCalls extends ContentProvider {
         int socket = extras.getInt("id", -1);
         String data = extras.getString("data");
         long now = SystemClock.elapsedRealtime();
-        main.post(() -> report(kind, socket, data, now));
+        main.post(() -> {
+            report(kind, socket, data, now);
+            if (kind == GrokCall.Kind.CALL_STARTED || kind == GrokCall.Kind.CONNECT) watchAlive(context);
+        });
         return null;
     }
 
