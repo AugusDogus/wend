@@ -15,11 +15,11 @@ public final class RealtimeFilterTest {
         assertEquals(false, RealtimeFilter.isCall(null));
     }
 
-    @Test public void wordsAndTurnsPassAsTheyAre() {
+    @Test public void wordsPassAsTheyAreAndTurnsAsTheirTypeAndItem() {
         String delta = "{\"type\":\"response.output_audio_transcript.delta\",\"item_id\":\"b1\",\"delta\":\"Done.\"}";
         assertEquals(delta, filter.forward(delta));
-        String started = "{\"event_id\":\"e1\",\"type\":\"input_audio_buffer.speech_started\",\"item_id\":\"u1\"}";
-        assertEquals(started, filter.forward(started));
+        assertEquals("{\"type\":\"input_audio_buffer.speech_started\",\"item_id\":\"u1\"}",
+                filter.forward("{\"event_id\":\"e1\",\"type\":\"input_audio_buffer.speech_started\",\"item_id\":\"u1\"}"));
     }
 
     @Test public void theBotsAudioIsLeftOutButItsFirstChunkSaysItSpeaks() {
@@ -28,6 +28,16 @@ public final class RealtimeFilterTest {
         assertNull("Once a reply", filter.forward(audio));
         String next = "{\"type\":\"response.output_audio.delta\",\"response_id\":\"r2\",\"delta\":\"CCCC\"}";
         assertEquals("{\"type\":\"response.output_audio.delta\",\"response_id\":\"r2\"}", filter.forward(next));
+    }
+
+    @Test public void sessionAndResponseEventsPassAsTheirTypeAlone() {
+        // A session's event holds the bot's own instructions and tools; a response's, its usage.
+        assertEquals("{\"type\":\"session.updated\"}",
+                filter.forward("{\"type\":\"session.updated\",\"session\":{\"instructions\":\"## Role\",\"tools\":[]}}"));
+        assertEquals("{\"type\":\"response.done\"}",
+                filter.forward("{\"type\":\"response.done\",\"response\":{\"id\":\"r1\",\"usage\":{}}}"));
+        assertEquals("{\"type\":\"input_audio_buffer.speech_stopped\",\"item_id\":\"u1\"}",
+                filter.forward("{\"type\":\"input_audio_buffer.speech_stopped\",\"audio_end_ms\":900,\"item_id\":\"u1\"}"));
     }
 
     @Test public void eventsWendDoesNotUseAreDropped() {

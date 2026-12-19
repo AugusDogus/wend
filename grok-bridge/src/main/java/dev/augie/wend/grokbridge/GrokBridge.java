@@ -29,6 +29,8 @@ public final class GrokBridge implements IXposedHookLoadPackage {
     private static final String SOCKETS = "com.facebook.react.modules.websocket.WebSocketModule";
 
     private final Set<Integer> calls = new HashSet<>();
+    /** PROTOTYPE: the clips Grok Bot's player has played, each logged once, to learn the avatar's. */
+    private final Set<String> clips = new HashSet<>();
     private final RealtimeFilter filter = new RealtimeFilter();
     private Handler worker;
     private Application app;
@@ -56,6 +58,21 @@ public final class GrokBridge implements IXposedHookLoadPackage {
             XposedBridge.log(TAG + ": watching Grok Bot's call socket for Wend");
         } catch (Throwable error) {
             XposedBridge.log(TAG + ": React Native's WebSocketModule was not found or changed; Wend shows no Grok call, Grok Bot works as without it: " + error);
+        }
+        try {
+            // PROTOTYPE: which clips expo-video plays (the bot's avatar among them), logged.
+            XposedHelpers.findAndHookMethod("expo.modules.video.records.VideoSource", lpparam.classLoader, "getUri", new XC_MethodHook() {
+                @Override protected void afterHookedMethod(MethodHookParam param) {
+                    Object uri = param.getResult();
+                    if (uri == null) return;
+                    String text = uri.toString();
+                    boolean first;
+                    synchronized (clips) { first = clips.add(text); }
+                    if (first) android.util.Log.i(TAG, "clip " + text);
+                }
+            });
+        } catch (Throwable error) {
+            XposedBridge.log(TAG + ": expo-video's VideoSource was not found; no clips logged: " + error);
         }
     }
 
@@ -97,6 +114,8 @@ public final class GrokBridge implements IXposedHookLoadPackage {
                 worker = new Handler(thread.getLooper());
             }
         }
+        // PROTOTYPE: which events Wend hears, by type only: their words are the user's own.
+        android.util.Log.i(TAG, kind + " " + socket + (data == null ? "" : " " + RealtimeFilter.field(data, "type")));
         Bundle extras = new Bundle();
         extras.putString("kind", kind);
         extras.putInt("id", socket);
