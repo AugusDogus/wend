@@ -36,6 +36,59 @@ import static org.junit.Assert.assertTrue;
 @RunWith(RobolectricTestRunner.class)
 @Config(sdk = 29)
 public class MediaPanelTest {
+    /** The open-app button and whether it shows: the one view described "Open …", or null. */
+    private static android.widget.TextView openButton(View view) {
+        if (view instanceof android.widget.TextView && ((android.widget.TextView) view).getText().length() > 0
+                && view.getContentDescription() != null && view.getContentDescription().toString().startsWith("Open ")) {
+            return (android.widget.TextView) view;
+        }
+        if (!(view instanceof ViewGroup)) return null;
+        ViewGroup group = (ViewGroup) view;
+        for (int i = 0; i < group.getChildCount(); i++) {
+            android.widget.TextView found = openButton(group.getChildAt(i));
+            if (found != null) return found;
+        }
+        return null;
+    }
+
+    @Test public void withTheMusicAppNotInstalledThereIsNoButtonToOpenIt() {
+        try (ActivityController<Activity> host = Robolectric.buildActivity(Activity.class).setup()) {
+            Activity activity = host.get();
+            MediaPanel panel = new MediaPanel(activity, () -> { }, () -> { }, () -> { });
+            try {
+                panel.start();
+                Shadows.shadowOf(Looper.getMainLooper()).idle();
+                assertEquals("Nothing to open: no button, not a nameless \"media app\"", null, openButton(panel));
+            } finally {
+                panel.stop(); panel.release();
+            }
+        }
+    }
+
+    @Test public void withTheMusicAppInstalledItsButtonNamesIt() {
+        try (ActivityController<Activity> host = Robolectric.buildActivity(Activity.class).setup()) {
+            Activity activity = host.get();
+            android.content.pm.PackageInfo music = new android.content.pm.PackageInfo();
+            music.packageName = BuildConfig.MUSIC_PACKAGE;
+            music.applicationInfo = new android.content.pm.ApplicationInfo();
+            music.applicationInfo.packageName = BuildConfig.MUSIC_PACKAGE;
+            music.applicationInfo.nonLocalizedLabel = "YouTube Music";
+            Shadows.shadowOf(activity.getPackageManager()).installPackage(music);
+            Shadows.shadowOf(activity.getPackageManager()).setApplicationIcon(BuildConfig.MUSIC_PACKAGE,
+                    new android.graphics.drawable.ColorDrawable(Color.RED));
+            MediaPanel panel = new MediaPanel(activity, () -> { }, () -> { }, () -> { });
+            try {
+                panel.start();
+                Shadows.shadowOf(Looper.getMainLooper()).idle();
+                android.widget.TextView open = openButton(panel);
+                assertEquals("YouTube Music", open == null ? null : open.getText().toString());
+                assertEquals(View.VISIBLE, open.getVisibility());
+            } finally {
+                panel.stop(); panel.release();
+            }
+        }
+    }
+
     @Test public void pausedVideoCardStepsAsideWhileAnotherAppPlaysMusic() {
         try (ActivityController<Activity> host = Robolectric.buildActivity(Activity.class).setup()) {
             Activity activity = host.get();

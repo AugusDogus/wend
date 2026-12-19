@@ -36,7 +36,7 @@ final class MediaPanel extends LinearLayout {
     /** The art shown, and the picture the card's glass was last tinted by; null for none. */
     private Bitmap tintedBy;
     /** The music app whose name and icon (drawn once, as a bitmap) the card shows. */
-    private String iconPackage, appLabel = "media app";
+    private String iconPackage, appLabel;
     private Bitmap appIcon;
     /** The card's glass color now, which the video's corners paint over the background too. */
     private int glass = Ui.GLASS;
@@ -354,7 +354,8 @@ final class MediaPanel extends LinearLayout {
                 appLabel = pm.getApplicationLabel(info).toString();
                 appIcon = Ui.bitmap(pm.getApplicationIcon(info), Ui.dp(getContext(), 64));
             } catch (PackageManager.NameNotFoundException error) {
-                appLabel = "media app";
+                // Not installed: there is nothing to open, so no button.
+                appLabel = null;
             }
         }
         label = appLabel;
@@ -369,8 +370,9 @@ final class MediaPanel extends LinearLayout {
             setBackground(Ui.glass(getContext(), glass));
             video.invalidateCorners();
         }
+        openApp.setVisibility(label == null ? GONE : VISIBLE);
         openApp.setText(label);
-        openApp.setContentDescription("Open " + label);
+        openApp.setContentDescription(label == null ? null : "Open " + label);
         if (appIcon != null) {
             int size = Ui.dp(getContext(), 24);
             SquircleDrawable small = new SquircleDrawable(0, size * Ui.ICON_CORNER).picture(appIcon);
