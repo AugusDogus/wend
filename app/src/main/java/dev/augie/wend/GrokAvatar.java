@@ -13,10 +13,13 @@ import android.view.View;
 import android.view.animation.LinearInterpolator;
 import java.io.InputStream;
 import java.nio.charset.StandardCharsets;
+import java.util.List;
 import org.json.JSONObject;
 
 /**
- * PROTOTYPE: a Grok bot's avatar, as Grok Bot draws it: its body is the bot's shape from Grok
+ * A Grok bot's avatar. With Grok Bot's own face engine ({@link GrokFace}) it is Grok Bot's,
+ * frame for frame, in the state Grok Bot's call screen gives each phase of the call. Until the
+ * Grok bridge has handed that engine over, an approximation: its body is the bot's shape from Grok
  * Bot's own geometry ({@code assets/babygrok-geometry.json}, read from the installed app) in the
  * bot's color as the app's dark scheme gives it, and on it two eyes that live with the call:
  * they blink and drift while the bot listens, look up while it thinks, bounce as it speaks, and
@@ -28,7 +31,7 @@ final class GrokAvatar extends View {
     private static JSONObject geometry;
     private static boolean geometryTried;
 
-    private final Paint body = new Paint(Paint.ANTI_ALIAS_FLAG), eye = new Paint(Paint.ANTI_ALIAS_FLAG);
+    private final Paint body = new Paint(Paint.ANTI_ALIAS_FLAG), eye = new Paint(Paint.ANTI_ALIAS_FLAG), layerPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
     private final Path shape = new Path(), scaled = new Path();
     private final android.graphics.Matrix matrix = new android.graphics.Matrix();
     private final RectF pill = new RectF();
@@ -37,6 +40,12 @@ final class GrokAvatar extends View {
     private String shapeName, colorName;
     private float headCenter = 114.27f, unitsAcross = 259, minUnit = -15;
     private long nextBlink, blinkStart = -1;
+    /** Grok Bot's engine for this bot at this size, and its latest frame; null without it. */
+    private GrokFace face;
+    private String faceFor;
+    private List<GrokFace.Layer> layers;
+    private String seed = "";
+    private final Runnable engineChanged = this::restartFace;
 
     GrokAvatar(Context context) {
         super(context);
@@ -52,7 +61,9 @@ final class GrokAvatar extends View {
     void bot(GrokCall.Bot bot) {
         String nextShape = bot == null || bot.shape == null ? "blob" : bot.shape;
         String nextColor = bot == null || bot.color == null ? "black" : bot.color;
-        if (nextShape.equals(shapeName) && nextColor.equals(colorName)) return;
+        String nextSeed = bot == null ? "" : bot.name;
+        if (nextShape.equals(shapeName) && nextColor.equals(colorName) && nextSeed.equals(seed)) return;
+        seed = nextSeed;
         shapeName = nextShape;
         colorName = nextColor;
         shape.reset();
@@ -76,6 +87,7 @@ final class GrokAvatar extends View {
         body.setColor(fill);
         // Light eyes on a dark body, dark eyes on a light one (the black bot is white in the dark).
         eye.setColor(luminance(fill) > .6f ? 0xFF111111 : Color.WHITE);
+        restartFace();
         invalidate();
     }
 
@@ -83,22 +95,87 @@ final class GrokAvatar extends View {
         if (next == phase) return;
         phase = next;
         boolean live = next != GrokCall.Phase.NONE;
-        if (live && !clock.isStarted() && isAttachedToWindow()) clock.start();
+        if (face != null) {
+            face.state(engineState(next));
+            if (live && isAttachedToWindow()) face.resume();
+            else face.pause();
+        } else if (live && !clock.isStarted() && isAttachedToWindow()) clock.start();
         if (!live) clock.cancel();
         invalidate();
     }
 
+    /** The engine's state for a phase, as Grok Bot's own call screen maps its call's states. */
+    private static String engineState(GrokCall.Phase phase) {
+        switch (phase) {
+            case LISTENING: return "listening";
+            case THINKING: return "thinking";
+            case SPEAKING: return "working";
+            case ENDED: return "resting";
+            default: return "idle";
+        }
+    }
+
+    /** Starts Grok Bot's engine for this bot at this size, if it is here and not already running. */
+    private void restartFace() {
+        int size = Math.min(getWidth(), getHeight());
+        String key = shapeName + "|" + colorName + "|" + seed + "|" + size;
+        if (size <= 0 || !isAttachedToWindow() || key.equals(faceFor) && face != null) return;
+        if (face != null) face.release();
+        layers = null;
+        faceFor = key;
+        face = GrokFace.start(getContext(), shapeName, colorName, seed, size, next -> {
+            layers = next;
+            invalidate();
+        });
+        if (face == null) return;
+        clock.cancel();
+        face.state(engineState(phase));
+        if (phase != GrokCall.Phase.NONE) face.resume();
+    }
+
+    @Override protected void onSizeChanged(int w, int h, int oldw, int oldh) {
+        super.onSizeChanged(w, h, oldw, oldh);
+        restartFace();
+    }
+
     @Override protected void onAttachedToWindow() {
         super.onAttachedToWindow();
-        if (phase != GrokCall.Phase.NONE) clock.start();
+        GrokFace.listen(engineChanged);
+        restartFace();
+        if (face == null && phase != GrokCall.Phase.NONE) clock.start();
     }
 
     @Override protected void onDetachedFromWindow() {
+        GrokFace.stop(engineChanged);
         clock.cancel();
+        if (face != null) face.release();
+        face = null;
+        faceFor = null;
+        layers = null;
         super.onDetachedFromWindow();
     }
 
     @Override protected void onDraw(Canvas canvas) {
+        if (face != null) {
+            // Grok Bot's own frame, drawn in a square centered in the view.
+            List<GrokFace.Layer> frame = layers;
+            if (frame == null) return;
+            int size = Math.min(getWidth(), getHeight());
+            canvas.save();
+            canvas.translate((getWidth() - size) / 2f, (getHeight() - size) / 2f);
+            for (GrokFace.Layer layer : frame) {
+                layerPaint.setColor(layer.color);
+                if (layer.matrix == null) canvas.drawPath(layer.path, layerPaint);
+                else {
+                    canvas.save();
+                    canvas.concat(layer.matrix);
+                    canvas.drawPath(layer.path, layerPaint);
+                    canvas.restore();
+                }
+            }
+            canvas.restore();
+            return;
+        }
         float size = Math.min(getWidth(), getHeight()), scale = size / unitsAcross;
         float t = SystemClock.uptimeMillis() / 1000f;
         float cx = getWidth() / 2f, cy = getHeight() / 2f;
