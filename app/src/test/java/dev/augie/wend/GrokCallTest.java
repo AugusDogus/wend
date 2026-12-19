@@ -99,6 +99,16 @@ public final class GrokCallTest {
         assertEquals(0, call.lines().size());
     }
 
+    @Test public void aCallTheDriverHungUpIsNotRedialedByTheNext() {
+        call.report(GrokCall.Kind.CONNECT, 7, null, now);
+        message(7, "{\"type\":\"response.output_audio_transcript.done\",\"item_id\":\"b1\",\"transcript\":\"Hi.\"}");
+        call.hungUp();
+        call.report(GrokCall.Kind.CLOSED, 7, null, now);
+        now += 1000;
+        call.report(GrokCall.Kind.CONNECT, 9, null, now);
+        assertEquals(0, call.lines().size());
+    }
+
     @Test public void onlyTheLatestLinesAreKept() {
         call.report(GrokCall.Kind.CONNECT, 7, null, now);
         for (int i = 0; i < GrokCall.MAX_LINES + 3; i++) {

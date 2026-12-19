@@ -53,6 +53,8 @@ final class GrokCall {
     static final int MAX_LINES = 6;
 
     private Phase phase = Phase.NONE;
+    /** The driver ended this call: the next one is new, however soon, not this one redialed. */
+    private boolean hungUp;
     private int socket = -1;
     private long endedAt;
     private final List<Line> lines = new ArrayList<>();
@@ -63,6 +65,9 @@ final class GrokCall {
 
     List<Line> lines() { return Collections.unmodifiableList(lines); }
 
+    /** The driver hangs up (Wend's button, the wheel's key). */
+    void hungUp() { hungUp = true; }
+
     /** The bot called, or null until the bridge says. */
     Bot bot() { return bot; }
 
@@ -71,12 +76,13 @@ final class GrokCall {
     /** @return whether the phase or the transcript changed */
     boolean report(Kind kind, int socket, String data, long now) {
         if (kind == Kind.CONNECT) {
-            if (phase == Phase.ENDED && now - endedAt > REDIAL_MS || phase == Phase.NONE) {
+            if (phase == Phase.ENDED && (hungUp || now - endedAt > REDIAL_MS) || phase == Phase.NONE) {
                 lines.clear();
                 bot = null;
                 muted = false;
             }
             this.socket = socket;
+            hungUp = false;
             phase = Phase.CONNECTING;
             return true;
         }

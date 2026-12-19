@@ -46,6 +46,7 @@ public final class GrokCalls extends ContentProvider {
      * (which toggles) or {@code hangup}. Only the system may ask; without the bridge nothing happens.
      */
     static void control(android.content.Context context, String what) {
+        if ("hangup".equals(what)) call.hungUp();
         context.sendBroadcast(new android.content.Intent("dev.augie.wend.grokbridge.CONTROL").setPackage(GROK).putExtra("do", what));
     }
 
