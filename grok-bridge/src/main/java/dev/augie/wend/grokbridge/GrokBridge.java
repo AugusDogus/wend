@@ -81,6 +81,21 @@ public final class GrokBridge implements IXposedHookLoadPackage {
         } catch (Throwable error) {
             XposedBridge.log(TAG + ": React Native's WebSocketModule was not found or changed; Wend shows no Grok call, Grok Bot works as without it: " + error);
         }
+        try {
+            // Grok Bot's call service runs from a call's start to its end, through the line's
+            // reconnects: Wend tells a dropped line from a finished call by it. It is started
+            // once a call, and again with each update to its notification.
+            String service = "expo.modules.voicecall.VoiceCallForegroundService";
+            XposedHelpers.findAndHookMethod(service, lpparam.classLoader, "onStartCommand", android.content.Intent.class, int.class, int.class,
+                    new XC_MethodHook() {
+                @Override protected void afterHookedMethod(MethodHookParam param) { report("CALL_STARTED", -1, null); }
+            });
+            XposedHelpers.findAndHookMethod(service, lpparam.classLoader, "onDestroy", new XC_MethodHook() {
+                @Override protected void beforeHookedMethod(MethodHookParam param) { report("CALL_ENDED", -1, null); }
+            });
+        } catch (Throwable error) {
+            XposedBridge.log(TAG + ": Grok Bot's call service was not found or changed; Wend shows a dropped line as the call's end: " + error);
+        }
     }
 
     /** One of WebSocketModule's events to JavaScript, if it is about the call's socket. */

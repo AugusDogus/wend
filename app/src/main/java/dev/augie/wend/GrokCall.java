@@ -14,10 +14,14 @@ import org.json.JSONObject;
  */
 final class GrokCall {
     /** What the bridge reports of a socket: it connects, opens, gets a message, closes or fails. */
-    enum Kind { CONNECT, OPEN, MESSAGE, CLOSED, FAILED }
+    /**
+     * What the bridge reports: a socket connects, opens, gets a message, closes or fails; or Grok
+     * Bot's call (its foreground service, which lasts through reconnects) starts or ends, for no socket.
+     */
+    enum Kind { CONNECT, OPEN, MESSAGE, CLOSED, FAILED, CALL_STARTED, CALL_ENDED }
 
     /** NONE before any call; LISTENING while the bot waits for the caller or hears them. */
-    enum Phase { NONE, CONNECTING, LISTENING, THINKING, SPEAKING, ENDED }
+    enum Phase { NONE, CONNECTING, LISTENING, THINKING, SPEAKING, RECONNECTING, ENDED }
 
     enum Speaker { YOU, GROK }
 
@@ -55,6 +59,8 @@ final class GrokCall {
     private Phase phase = Phase.NONE;
     /** The driver ended this call: the next one is new, however soon, not this one redialed. */
     private boolean hungUp;
+    /** Grok Bot's call service runs: a socket closing is then its reconnect, not the call's end. */
+    private boolean calling;
     private int socket = -1;
     private long endedAt;
     private final List<Line> lines = new ArrayList<>();
@@ -75,8 +81,27 @@ final class GrokCall {
 
     /** @return whether the phase or the transcript changed */
     boolean report(Kind kind, int socket, String data, long now) {
+        if (kind == Kind.CALL_STARTED) {
+            boolean fresh = !calling && (phase == Phase.NONE || phase == Phase.ENDED);
+            calling = true;
+            if (!fresh) return false;
+            lines.clear();
+            bot = null;
+            muted = false;
+            hungUp = false;
+            this.socket = -1;
+            phase = Phase.CONNECTING;
+            return true;
+        }
+        if (kind == Kind.CALL_ENDED) {
+            calling = false;
+            if (phase == Phase.NONE || phase == Phase.ENDED) return false;
+            phase = Phase.ENDED;
+            endedAt = now;
+            return true;
+        }
         if (kind == Kind.CONNECT) {
-            if (phase == Phase.ENDED && (hungUp || now - endedAt > REDIAL_MS) || phase == Phase.NONE) {
+            if (!calling && (phase == Phase.ENDED && (hungUp || now - endedAt > REDIAL_MS) || phase == Phase.NONE)) {
                 lines.clear();
                 bot = null;
                 muted = false;
@@ -86,12 +111,13 @@ final class GrokCall {
             phase = Phase.CONNECTING;
             return true;
         }
-        if (socket != this.socket || phase == Phase.NONE || phase == Phase.ENDED) return false;
+        if (socket != this.socket || phase == Phase.NONE || phase == Phase.ENDED || phase == Phase.RECONNECTING) return false;
         switch (kind) {
             case OPEN: return false;
             case CLOSED:
             case FAILED:
-                phase = Phase.ENDED;
+                // While Grok Bot's call lasts, it dials the line again itself.
+                phase = calling ? Phase.RECONNECTING : Phase.ENDED;
                 endedAt = now;
                 return true;
             default: return message(data);

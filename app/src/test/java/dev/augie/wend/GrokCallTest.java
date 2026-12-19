@@ -109,6 +109,36 @@ public final class GrokCallTest {
         assertEquals(0, call.lines().size());
     }
 
+    @Test public void aDroppedLineWhileGrokBotsCallLastsIsAReconnectNotAnEnd() {
+        call.report(GrokCall.Kind.CALL_STARTED, -1, null, now);
+        call.report(GrokCall.Kind.CONNECT, 7, null, now);
+        message(7, "{\"type\":\"session.updated\"}");
+        message(7, "{\"type\":\"response.output_audio_transcript.done\",\"item_id\":\"b1\",\"transcript\":\"Hi.\"}");
+        call.report(GrokCall.Kind.CLOSED, 7, null, now);
+        assertEquals(GrokCall.Phase.RECONNECTING, call.phase());
+        now += GrokCall.REDIAL_MS * 3;
+        call.report(GrokCall.Kind.CONNECT, 8, null, now);
+        assertEquals(GrokCall.Phase.CONNECTING, call.phase());
+        assertEquals("However long the reconnect, the transcript stays", 1, call.lines().size());
+        message(8, "{\"type\":\"session.updated\"}");
+        assertEquals(GrokCall.Phase.LISTENING, call.phase());
+    }
+
+    @Test public void theCallEndsWhenGrokBotsCallEnds() {
+        call.report(GrokCall.Kind.CALL_STARTED, -1, null, now);
+        call.report(GrokCall.Kind.CONNECT, 7, null, now);
+        call.report(GrokCall.Kind.CLOSED, 7, null, now);
+        call.report(GrokCall.Kind.CALL_ENDED, -1, null, now);
+        assertEquals(GrokCall.Phase.ENDED, call.phase());
+    }
+
+    @Test public void grokBotsCallStartingShowsTheCallBeforeItsLineConnects() {
+        call.report(GrokCall.Kind.CALL_STARTED, -1, null, now);
+        assertEquals(GrokCall.Phase.CONNECTING, call.phase());
+        call.report(GrokCall.Kind.CONNECT, 7, null, now);
+        assertEquals(GrokCall.Phase.CONNECTING, call.phase());
+    }
+
     @Test public void onlyTheLatestLinesAreKept() {
         call.report(GrokCall.Kind.CONNECT, 7, null, now);
         for (int i = 0; i < GrokCall.MAX_LINES + 3; i++) {

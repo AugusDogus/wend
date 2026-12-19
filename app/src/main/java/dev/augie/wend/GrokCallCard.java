@@ -102,6 +102,7 @@ final class GrokCallCard extends FrameLayout {
         status.setText(phase == GrokCall.Phase.CONNECTING ? "Calling " + name + "…"
                 : phase == GrokCall.Phase.THINKING ? name + " is thinking…"
                 : phase == GrokCall.Phase.SPEAKING ? name + " is speaking"
+                : phase == GrokCall.Phase.RECONNECTING ? "Reconnecting…"
                 : phase == GrokCall.Phase.ENDED ? "Call ended"
                 : call.muted() ? "You're muted" : name + " is listening");
         avatar.bot(call.bot());

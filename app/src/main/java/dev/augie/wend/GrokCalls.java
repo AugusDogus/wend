@@ -89,9 +89,11 @@ public final class GrokCalls extends ContentProvider {
             return null;
         }
         GrokCall.Kind kind;
-        try { kind = GrokCall.Kind.valueOf(extras == null ? "" : extras.getString("kind", "")); }
+        try {
+            kind = GrokCall.Kind.valueOf(extras == null ? "" : extras.getString("kind", ""));
+        }
         catch (IllegalArgumentException unknown) {
-            throw new IllegalArgumentException("Grok call report has no known kind (CONNECT, OPEN, MESSAGE, CLOSED, FAILED): "
+            throw new IllegalArgumentException("Grok call report has no known kind (CONNECT, OPEN, MESSAGE, CLOSED, FAILED, CALL_STARTED, CALL_ENDED): "
                     + (extras == null ? "no extras" : extras.getString("kind")) + "; the report was dropped");
         }
         int socket = extras.getInt("id", -1);
