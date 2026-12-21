@@ -140,6 +140,7 @@ public final class GrokBridge implements IXposedHookLoadPackage {
                 data = filter.forward((String) XposedHelpers.callMethod(params, "getString", "data"));
             } catch (Throwable unreadable) { return; }
             if (data == null) return;
+            CallAudio.turn(RealtimeFilter.field(data, "type"));
         }
         report(kind, socket, data);
     }
