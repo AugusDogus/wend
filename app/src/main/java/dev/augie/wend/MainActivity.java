@@ -47,6 +47,8 @@ public final class MainActivity extends Activity {
         AppCatalog.get(this); // Loads apps in the background so the drawer opens with them.
         // The wheel's voice key calls Grok (GrokWheel); without the unit's MCU, nothing.
         GrokWheel.start(this, HeadUnit.mcu());
+        // While Maps speaks its guidance, Grok's calls do not hear it (GuidanceVoice).
+        GuidanceVoice.start(this);
         MapsTrips.ask(this);
         backdrop = new FrostedBackdrop(this);
         getWindow().addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
