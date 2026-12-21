@@ -43,6 +43,7 @@ public final class GrokBridge implements IXposedHookLoadPackage {
 
     @Override public void handleLoadPackage(LoadPackageParam lpparam) {
         if (!GROK.equals(lpparam.packageName) || !GROK.equals(lpparam.processName)) return;
+        CallAudio.hook(lpparam.classLoader);
         try {
             XposedHelpers.findAndHookMethod(Instrumentation.class, "callApplicationOnCreate", Application.class, new XC_MethodHook() {
                 @Override protected void afterHookedMethod(MethodHookParam param) {

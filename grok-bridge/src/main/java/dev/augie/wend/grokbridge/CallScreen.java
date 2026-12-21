@@ -71,6 +71,10 @@ final class CallScreen {
         app.registerReceiver(new BroadcastReceiver() {
             @Override public void onReceive(Context context, Intent intent) {
                 String what = intent.getStringExtra("do");
+                if ("deaf".equals(what) || "hear".equals(what)) {
+                    CallAudio.deaf("deaf".equals(what));
+                    return;
+                }
                 boolean wasMuted = muted != null ? muted : isMuted();
                 boolean pressed = "hangup".equals(what) ? press("Hang up") : "mute".equals(what) && (press("Mute") || press("Unmute"));
                 // No call bar up (its overlay gone, as after a dropped line): Grok Bot's own call
