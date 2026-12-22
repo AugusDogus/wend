@@ -14,6 +14,11 @@ import java.nio.ByteBuffer;
  * lower, under the call. From when the driver stops talking until Grok answers, the call gives
  * the audio back, and the music plays at its full volume while the driver waits
  * ({@link Ducking}).</li>
+ * <li>Another app asking the call to duck, as Google Maps does for each spoken direction, is not
+ * passed on: Grok Bot would stop the call's sound and its microphone until it is told the audio is
+ * back, and end the call after 25 s without that. It is never told when this class gives the audio
+ * back and takes it again during the direction. An app that takes the audio outright, as a phone
+ * call does, is passed on, and this class leaves the audio alone until the call has it back.</li>
  * <li>While Wend says Google Maps speaks its guidance, the microphone hears silence (and for a
  * moment after), so Grok does not take Maps' voice for the driver's.</li>
  * </ul>
@@ -29,6 +34,10 @@ final class CallAudio {
     /** Whether the call holds the audio now (the music ducked), and whether this class is the caller. */
     private static boolean holding, ours;
     private static volatile long deafUntil;
+    /** Whether the music should be ducked now; {@link #holding} follows once Maps is done speaking. */
+    private static boolean wanted = true;
+    /** Whether another app took the audio from the call outright, and has not given it back. */
+    private static boolean taken;
 
     private CallAudio() { }
 
@@ -45,6 +54,18 @@ final class CallAudio {
             XposedBridge.log(GrokBridge.TAG + ": could not make Grok's calls duck the music; they pause it, as without the bridge: " + error);
         }
         try {
+            XposedBridge.hookAllMethods(android.media.AudioFocusRequest.Builder.class, "setOnAudioFocusChangeListener", new XC_MethodHook() {
+                @Override protected void beforeHookedMethod(MethodHookParam param) {
+                    android.media.AudioAttributes attributes = (android.media.AudioAttributes)
+                            de.robv.android.xposed.XposedHelpers.getObjectField(param.thisObject, "mAttr");
+                    if (attributes == null || attributes.getUsage() != android.media.AudioAttributes.USAGE_VOICE_COMMUNICATION) return;
+                    if (param.args[0] != null) param.args[0] = new UnduckedListener((android.media.AudioManager.OnAudioFocusChangeListener) param.args[0]);
+                }
+            });
+        } catch (Throwable error) {
+            XposedBridge.log(GrokBridge.TAG + ": could not keep Maps' directions from interrupting Grok's calls; one can end the call: " + error);
+        }
+        try {
             // The call's own focus request, to give the audio back and take it again.
             XposedBridge.hookAllMethods(android.media.AudioManager.class, "requestAudioFocus", new XC_MethodHook() {
                 @Override protected void afterHookedMethod(MethodHookParam param) {
@@ -53,6 +74,8 @@ final class CallAudio {
                         focus = (android.media.AudioFocusRequest) param.args[0];
                         audio = (android.media.AudioManager) param.thisObject;
                         holding = true;
+                        wanted = true;
+                        taken = false;
                     }
                 }
             });
@@ -98,8 +121,15 @@ final class CallAudio {
     static void turn(String type) {
         Boolean duck = Ducking.after(type);
         if (duck == null) return;
+        synchronized (CallAudio.class) { wanted = duck; }
+        settle();
+    }
+
+    /** Ducks or raises the music as wanted, but takes no audio from Maps while it speaks: that waits until it is done. */
+    private static void settle() {
         synchronized (CallAudio.class) {
-            if (focus == null || audio == null || duck == holding) return;
+            boolean duck = wanted;
+            if (focus == null || audio == null || duck == holding || taken || duck && deaf) return;
             ours = true;
             try {
                 if (duck) audio.requestAudioFocus(focus);
@@ -120,6 +150,29 @@ final class CallAudio {
         else if (deaf) {
             deaf = false;
             deafUntil = SystemClock.uptimeMillis() + TAIL_MS;
+            settle();
+        }
+    }
+
+    /** The call's focus listener, less another app's asking it to duck and that app's being done. */
+    private static final class UnduckedListener implements android.media.AudioManager.OnAudioFocusChangeListener {
+        private final android.media.AudioManager.OnAudioFocusChangeListener call;
+        private boolean ducked;
+
+        UnduckedListener(android.media.AudioManager.OnAudioFocusChangeListener call) { this.call = call; }
+
+        @Override public void onAudioFocusChange(int change) {
+            if (change == android.media.AudioManager.AUDIOFOCUS_LOSS_TRANSIENT_CAN_DUCK) {
+                if (!ducked) android.util.Log.i(GrokBridge.TAG, "Another app speaks over Grok's call; the call goes on");
+                ducked = true;
+                return;
+            }
+            boolean back = ducked && change == android.media.AudioManager.AUDIOFOCUS_GAIN;
+            ducked = false;
+            if (back) return;
+            synchronized (CallAudio.class) { taken = change != android.media.AudioManager.AUDIOFOCUS_GAIN; }
+            call.onAudioFocusChange(change);
+            settle();
         }
     }
 
