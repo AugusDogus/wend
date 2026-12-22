@@ -41,6 +41,8 @@ final class CallScreen {
     private WeakReference<View> overlay = new WeakReference<>(null);
     /** The bot in the call now (from the call service's title), its id for the call link; null between calls. */
     private volatile String botId;
+    /** What Wend was told of that bot, told again as the call's line connects: before that Wend has no line to hear it on. */
+    private String botTold;
     /** Grok Bot's React context, to hand its JavaScript a link as Android would, without its screen. */
     private volatile Object react;
     /** Whether this call is muted, once a press has set it: the button's label lags while Grok Bot is out of sight. */
@@ -109,7 +111,8 @@ final class CallScreen {
             try {
                 JSONObject bot = new JSONObject().put("type", "wend.bot").put("name", title);
                 if (recipe != null) bot.put("id", recipe[0]).put("shape", recipe[1]).put("color", recipe[2]);
-                tell.accept(bot.toString());
+                botTold = bot.toString();
+                tell.accept(botTold);
             } catch (JSONException impossible) { throw new IllegalStateException(impossible); }
         });
     }
@@ -138,7 +141,11 @@ final class CallScreen {
     void tellBot(Application app) {
         if (main == null) return;
         main.postDelayed(() -> {
-            if (botId != null) return; // The call service has said which bot.
+            if (botId != null) {
+                // The call service has said which bot, maybe before this line was there to say it on.
+                if (botTold != null) tell.accept(botTold);
+                return;
+            }
             View avatar = find(root(), view -> describedEnding(view, " avatar"));
             if (avatar == null) return;
             String label = avatar.getContentDescription().toString();
