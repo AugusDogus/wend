@@ -312,17 +312,35 @@ final class PanelStyle implements Application.ActivityLifecycleCallbacks {
      * The search bar, or the route's start and end while planning one: the first child of Maps'
      * card around it in Wend's glass and a continuous 16 dp shape, as wide as Wend's card less
      * 12 dp each side and its top left 12 dp from the card's; the card around it goes clear.
+     * Fullscreen, Maps keeps it in a column with its category chips beside it: it ends where the
+     * column does, which would cut off anything wider.
      */
     private void styleSearch(View root, int space, float density) {
         View omnibox = find(root, "mod_search_omnibox_layout");
-        if (omnibox != null && omnibox.isShown()) styleCard(root, cardAround(omnibox), space, density);
+        if (omnibox != null && omnibox.isShown()) styleCard(root, cardAround(omnibox), find(root, "search_omnibox_container"), space, density);
+        alignChips(root, omnibox);
         View header = find(root, "header_container");
         if (header != null && header.isShown()) {
-            styleCard(root, findClass(header, "com.google.android.material.card.MaterialCardView"), space, density);
+            styleCard(root, findClass(header, "com.google.android.material.card.MaterialCardView"), header, space, density);
         }
     }
 
-    private void styleCard(View root, View card, int space, float density) {
+    /** Fullscreen, Maps' category chips beside the search bar: centered on it, where {@link #styleCard} moved it. */
+    private void alignChips(View root, View omnibox) {
+        View chips = find(root, "below_search_omnibox_container"), bar = find(root, "search_omnibox_container");
+        if (chips == null || bar == null) return;
+        float y = 0;
+        if (omnibox != null && omnibox.isShown() && chips.isShown() && chips.getHeight() > 0 && chips.getLeft() >= bar.getRight()) {
+            int[] at = new int[2];
+            omnibox.getLocationInWindow(at);
+            float middle = at[1] + omnibox.getHeight() / 2f;
+            chips.getLocationInWindow(at);
+            y = Math.round(middle - (at[1] - chips.getTranslationY() + chips.getHeight() / 2f));
+        }
+        if (chips.getTranslationY() != y) chips.setTranslationY(y);
+    }
+
+    private void styleCard(View root, View card, View column, int space, float density) {
         if (!(card instanceof ViewGroup) || ((ViewGroup) card).getChildCount() == 0 || card.getWidth() == 0) return;
         View pill = ((ViewGroup) card).getChildAt(0);
         remember(card);
@@ -334,16 +352,21 @@ final class PanelStyle implements Application.ActivityLifecycleCallbacks {
         }
         // Maps paints its own capsule on layers inside the pill: those go clear, so only Wend's shape shows.
         clearInner(pill, pill.getWidth() * 3 / 4);
+        int[] at = new int[2], origin = new int[2];
+        root.getLocationInWindow(origin);
         // As wide as the card less its padding on both sides, now that no buttons sit beside it.
-        int width = root.getWidth() - 2 * space + (card.getWidth() - pill.getWidth());
+        int right = root.getWidth() - space;
+        if (column != null && column.getWidth() > 0) {
+            column.getLocationInWindow(at);
+            right = Math.min(right, at[0] - origin[0] + column.getWidth());
+        }
+        int width = right - space + (card.getWidth() - pill.getWidth());
         ViewGroup.LayoutParams size = card.getLayoutParams();
         if (size != null && size.width != width && width > 0) {
             size.width = width;
             card.setLayoutParams(size);
         }
-        int[] at = new int[2], origin = new int[2];
         pill.getLocationInWindow(at);
-        root.getLocationInWindow(origin);
         float left = at[0] - origin[0] - card.getTranslationX(), top = at[1] - origin[1] - card.getTranslationY();
         card.setTranslationX(space - left);
         card.setTranslationY(space + topInset(root) - top);
