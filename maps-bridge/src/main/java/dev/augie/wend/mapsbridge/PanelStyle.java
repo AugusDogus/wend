@@ -269,8 +269,11 @@ final class PanelStyle implements Application.ActivityLifecycleCallbacks {
             // under it, goes: a place's sheet (with Directions and Start), search results and a
             // route being planned (Start in the footer) stay.
             View explore = find(root, "explore_tab_home_title_card");
-            boolean exploring = explore != null && explore.isAttachedToWindow();
             View footer = find(root, "footer_container");
+            // The tabs with Explore selected say so too, before Maps has its explore card (the car
+            // wakes without it), or they cover Wend's row. On You and Contribute the tabs stay, as
+            // the way back.
+            boolean exploring = explore != null && explore.isAttachedToWindow() || exploreTabs(footer);
             if (exploring) hold(footer, View.INVISIBLE);
             else release(footer);
             // The explore sheet stays shown, as Maps hides its map buttons without it, but slides
@@ -1614,6 +1617,15 @@ final class PanelStyle implements Application.ActivityLifecycleCallbacks {
             if (at.getClass().getName().endsWith("CardView")) return at;
         }
         return null;
+    }
+
+    /** Whether {@code footer} holds Maps' Explore / You / Contribute tabs, as Maps shows them, with Explore selected. */
+    private static boolean exploreTabs(View footer) {
+        View tabs = footer == null ? null : find(footer, "bottom_nav");
+        if (tabs == null) return false;
+        for (View view = tabs; view != footer; view = (View) view.getParent()) if (view.getVisibility() != View.VISIBLE) return false;
+        View explore = find(tabs, "explore_tab_strip_button");
+        return explore != null && explore.isSelected();
     }
 
     private void hide(View root, String name) { hold(find(root, name), View.INVISIBLE); }
