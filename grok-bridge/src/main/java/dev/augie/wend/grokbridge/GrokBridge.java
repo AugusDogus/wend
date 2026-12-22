@@ -49,6 +49,7 @@ public final class GrokBridge implements IXposedHookLoadPackage {
                 @Override protected void afterHookedMethod(MethodHookParam param) {
                     app = (Application) param.args[0];
                     screen.listen(app);
+                    preload(app);
                     Application started = app;
                     new Thread(() -> FaceMaker.make(started), "wend-grok-face").start();
                 }
@@ -115,6 +116,31 @@ public final class GrokBridge implements IXposedHookLoadPackage {
         } catch (Throwable error) {
             XposedBridge.log(TAG + ": Grok Bot's call service was not found or changed; Wend shows a dropped line as the call's end: " + error);
         }
+    }
+
+    /**
+     * Loads Grok Bot's JavaScript as its process starts, as its first screen would: Android starts
+     * that process with the car, for Grok Bot's assistant service, but the JavaScript otherwise
+     * waits for the first press of the talk key, which then waits for it. React Native keeps the
+     * names of {@code ReactHostImpl} and its {@code start}.
+     */
+    private static void preload(Application app) {
+        new android.os.Handler(android.os.Looper.getMainLooper()).post(() -> {
+            try {
+                Class<?> host = app.getClassLoader().loadClass("com.facebook.react.runtime.ReactHostImpl");
+                for (java.lang.reflect.Method method : app.getClass().getMethods()) {
+                    Class<?> type = method.getReturnType();
+                    if (method.getParameterCount() != 0 || type == Object.class || !type.isInterface() || !type.isAssignableFrom(host)
+                            || !type.getName().startsWith("com.facebook.react.")) continue;
+                    XposedHelpers.callMethod(method.invoke(app), "start");
+                    android.util.Log.i(TAG, "Loading Grok Bot's JavaScript ahead of the first call");
+                    return;
+                }
+                android.util.Log.w(TAG, "Grok Bot's React host was not found; its first call waits for its JavaScript to load");
+            } catch (Throwable error) {
+                android.util.Log.w(TAG, "Could not load Grok Bot's JavaScript early; its first call waits for it", error);
+            }
+        });
     }
 
     /** One of WebSocketModule's events to JavaScript, if it is about the call's socket. */
