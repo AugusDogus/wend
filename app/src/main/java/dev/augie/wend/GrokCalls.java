@@ -46,7 +46,15 @@ public final class GrokCalls extends ContentProvider {
      * (which toggles) or {@code hangup}. Only the system may ask; without the bridge nothing happens.
      */
     static void control(android.content.Context context, String what) {
-        if ("hangup".equals(what)) call.hungUp();
+        if ("hangup".equals(what)) {
+            if (call.cancelDial(SystemClock.elapsedRealtime())) {
+                // Grok Bot has no call to end yet: it is ended as soon as it starts.
+                endAtStart = true;
+                for (Listener listener : new ArrayList<>(listeners)) listener.callChanged(call);
+                return;
+            }
+            call.hungUp();
+        }
         context.sendBroadcast(new android.content.Intent("dev.augie.wend.grokbridge.CONTROL").setPackage(GROK).putExtra("do", what));
     }
 
@@ -54,6 +62,27 @@ public final class GrokCalls extends ContentProvider {
     static void report(GrokCall.Kind kind, int socket, String data, long now) {
         if (!call.report(kind, socket, data, now)) return;
         for (Listener listener : new ArrayList<>(listeners)) listener.callChanged(call);
+    }
+
+    /** How long Grok Bot gets to start a call: longer than its cold start on the unit (11 s). */
+    private static final long ANSWER_MS = 25_000;
+    /** The driver hung up before Grok Bot started the call. */
+    private static boolean endAtStart;
+    /** Grok Bot's call bar, whose button ends the call, comes up a moment after the line does. */
+    private static final long BAR_UP_MS = 700;
+    private static final Runnable noAnswer = () -> {
+        if (!call.noAnswer(SystemClock.elapsedRealtime())) return;
+        android.util.Log.w("Wend", "Grok Bot did not start the call within " + ANSWER_MS / 1000 + " s of the talk key; press it again to retry");
+        for (Listener listener : new ArrayList<>(listeners)) listener.callChanged(call);
+    };
+
+    /** The driver asks for a call: Wend shows it at once, and gives up on it if Grok Bot never starts it. */
+    static void dial() {
+        if (!call.dial()) return;
+        endAtStart = false;
+        for (Listener listener : new ArrayList<>(listeners)) listener.callChanged(call);
+        checks.removeCallbacks(noAnswer);
+        checks.postDelayed(noAnswer, ANSWER_MS);
     }
 
     private static final long ALIVE_CHECK_MS = 3000;
@@ -140,6 +169,10 @@ public final class GrokCalls extends ContentProvider {
         main.post(() -> {
             report(kind, socket, data, now);
             if (kind == GrokCall.Kind.CALL_STARTED || kind == GrokCall.Kind.CONNECT) watchAlive(context);
+            if (kind == GrokCall.Kind.CONNECT && endAtStart) {
+                endAtStart = false;
+                main.postDelayed(() -> control(context, "hangup"), BAR_UP_MS);
+            }
         });
         return null;
     }

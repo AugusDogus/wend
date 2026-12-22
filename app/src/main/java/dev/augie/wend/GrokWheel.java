@@ -45,6 +45,8 @@ final class GrokWheel {
         int slot = remap(app.getContentResolver());
         Log.i(TAG, slot > 0 ? "The wheel's talk key (" + TALK + ") comes to Wend as " + SPARE + " through Hal9k's key remap " + slot
                 : "The wheel's talk key is remapped by the driver in Hal9k's settings, or every remap slot is taken; it stays as it is");
+        // Grok Bot the assistant from the start: Android then runs it with the car, ready for the first press.
+        main.post(() -> assistant(app));
         mcu.listen("KeyDown", (type, report) -> {
             int key = report.getInt("value", -1);
             Log.i(TAG, "Wheel key " + key + " (" + report + ")");
@@ -55,12 +57,15 @@ final class GrokWheel {
     /** A press of the voice key: a call starts, or the one under way ends. */
     static void press(Context context) {
         GrokCall.Phase phase = GrokCalls.call().phase();
+        // Pressed again while Grok Bot still starts the call: it is on its way.
+        if (GrokCalls.call().dialing()) return;
         if (phase != GrokCall.Phase.NONE && phase != GrokCall.Phase.ENDED) {
             GrokCalls.control(context, "hangup");
             return;
         }
         Assistant ready = assistant(context);
         if (ready == Assistant.MISSING) return;
+        GrokCalls.dial();
         // Grok Bot's assistant answers the assist key over whatever is in front: Wend stays.
         synchronized (GrokWheel.class) {
             if (keys == null) {

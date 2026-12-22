@@ -99,11 +99,11 @@ final class GrokCallCard extends FrameLayout {
     void show(GrokCall call) {
         GrokCall.Phase phase = call.phase();
         String name = call.bot() == null || call.bot().name.isEmpty() ? "Grok" : call.bot().name;
-        status.setText(phase == GrokCall.Phase.CONNECTING ? "Calling " + name + "…"
-                : phase == GrokCall.Phase.THINKING ? name + " is thinking…"
+        status.setText(phase == GrokCall.Phase.CONNECTING ? "Calling " + name
+                : phase == GrokCall.Phase.THINKING ? name + " is thinking"
                 : phase == GrokCall.Phase.SPEAKING ? name + " is speaking"
-                : phase == GrokCall.Phase.RECONNECTING ? "Reconnecting…"
-                : phase == GrokCall.Phase.ENDED ? "Call ended"
+                : phase == GrokCall.Phase.RECONNECTING ? "Reconnecting"
+                : phase == GrokCall.Phase.ENDED ? call.unanswered() ? "Grok didn't answer" : "Call ended"
                 : call.muted() ? "You're muted" : name + " is listening");
         avatar.bot(call.bot());
         avatar.phase(phase);

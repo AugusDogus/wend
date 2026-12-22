@@ -139,6 +139,37 @@ public final class GrokCallTest {
         assertEquals(GrokCall.Phase.CONNECTING, call.phase());
     }
 
+    @Test public void aCallShowsAsSoonAsTheDriverAsksAndGoesOnAsGrokBotStartsIt() {
+        assertTrue(call.dial());
+        assertEquals(GrokCall.Phase.CONNECTING, call.phase());
+        assertTrue(call.dialing());
+        call.report(GrokCall.Kind.CALL_STARTED, -1, null, now);
+        assertFalse(call.dialing());
+        assertEquals(GrokCall.Phase.CONNECTING, call.phase());
+        call.report(GrokCall.Kind.CONNECT, 7, null, now);
+        message(7, "{\"type\":\"session.updated\"}");
+        assertEquals(GrokCall.Phase.LISTENING, call.phase());
+        assertFalse("A late timeout leaves a started call alone", call.noAnswer(now));
+        assertFalse("No second call during one", call.dial());
+    }
+
+    @Test public void hangingUpBeforeGrokBotStartsTheCallEndsItWithoutBlamingGrok() {
+        assertFalse("Nothing asked for", call.cancelDial(now));
+        call.dial();
+        assertTrue(call.cancelDial(now));
+        assertEquals(GrokCall.Phase.ENDED, call.phase());
+        assertFalse(call.unanswered());
+    }
+
+    @Test public void aCallGrokBotNeverStartsEndsUnansweredAndCanBeRetried() {
+        call.dial();
+        assertTrue(call.noAnswer(now));
+        assertEquals(GrokCall.Phase.ENDED, call.phase());
+        assertTrue(call.unanswered());
+        assertTrue(call.dial());
+        assertFalse(call.unanswered());
+    }
+
     @Test public void onlyTheLatestLinesAreKept() {
         call.report(GrokCall.Kind.CONNECT, 7, null, now);
         for (int i = 0; i < GrokCall.MAX_LINES + 3; i++) {

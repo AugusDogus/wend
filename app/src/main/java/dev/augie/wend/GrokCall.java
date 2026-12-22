@@ -61,6 +61,8 @@ final class GrokCall {
     private boolean hungUp;
     /** Grok Bot's call service runs: a socket closing is then its reconnect, not the call's end. */
     private boolean calling;
+    /** The driver asked for this call and Grok Bot has not started it yet. */
+    private boolean dialing, unanswered;
     private int socket = -1;
     private long endedAt;
     private final List<Line> lines = new ArrayList<>();
@@ -83,7 +85,48 @@ final class GrokCall {
     boolean muted() { return muted; }
 
     /** @return whether the phase or the transcript changed */
+    /** The driver asks for a call: it shows at once, before Grok Bot has started it. @return false during a call */
+    boolean dial() {
+        if (calling || phase != Phase.NONE && phase != Phase.ENDED) return false;
+        lines.clear();
+        bot = null;
+        muted = false;
+        hungUp = false;
+        unanswered = false;
+        dialing = true;
+        socket = -1;
+        phase = Phase.CONNECTING;
+        return true;
+    }
+
+    /** Whether the call the driver asked for has yet to start in Grok Bot. */
+    boolean dialing() { return dialing; }
+
+    /** Whether the last call ended because Grok Bot never started it. */
+    boolean unanswered() { return unanswered; }
+
+    /** The driver hangs up on a call Grok Bot has not started. @return whether there was one */
+    boolean cancelDial(long now) {
+        if (!noAnswer(now)) return false;
+        unanswered = false;
+        return true;
+    }
+
+    /** Grok Bot did not start the call in time. @return whether that ended it */
+    boolean noAnswer(long now) {
+        if (!dialing) return false;
+        dialing = false;
+        unanswered = true;
+        phase = Phase.ENDED;
+        endedAt = now;
+        return true;
+    }
+
     boolean report(Kind kind, int socket, String data, long now) {
+        if (kind == Kind.CALL_STARTED || kind == Kind.CONNECT) {
+            dialing = false;
+            unanswered = false;
+        }
         if (kind == Kind.CALL_STARTED) {
             boolean fresh = !calling && (phase == Phase.NONE || phase == Phase.ENDED);
             calling = true;
