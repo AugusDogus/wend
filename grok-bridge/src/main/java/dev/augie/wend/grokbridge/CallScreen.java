@@ -117,7 +117,21 @@ final class CallScreen {
         });
     }
 
-    void callEnded() { if (main != null) main.post(() -> botId = null); }
+    void callEnded() {
+        endedAt = android.os.SystemClock.uptimeMillis();
+        if (main != null) main.post(() -> botId = null);
+    }
+
+    private volatile long endedAt = Long.MIN_VALUE / 2;
+
+    /**
+     * Whether Grok Bot opening its own app now is its doing, not the driver's: around a call, to
+     * show why it ended. Wend shows the call and its end, over whatever the driver has in front.
+     */
+    boolean opensItself(Intent intent) {
+        return intent != null && Intent.ACTION_MAIN.equals(intent.getAction()) && intent.hasCategory(Intent.CATEGORY_LAUNCHER)
+                && (inCall() || android.os.SystemClock.uptimeMillis() - endedAt < 10_000);
+    }
 
     /** Whether a call is under way, as Grok Bot's call service says. */
     boolean inCall() { return botId != null; }

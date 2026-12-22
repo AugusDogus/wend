@@ -61,6 +61,16 @@ public final class GrokBridge implements IXposedHookLoadPackage {
                     if (dialog != null && dialog.getWindow() != null) screen.overlay((android.view.View) param.args[0], dialog.getWindow());
                 }
             });
+            de.robv.android.xposed.XposedBridge.hookAllMethods(Instrumentation.class, "execStartActivity", new XC_MethodHook() {
+                @Override protected void beforeHookedMethod(MethodHookParam param) {
+                    for (Object arg : param.args) {
+                        if (!(arg instanceof android.content.Intent) || !screen.opensItself((android.content.Intent) arg)) continue;
+                        android.util.Log.i(TAG, "Grok Bot wanted its own app in front around a call; it stays behind");
+                        param.setResult(null);
+                        return;
+                    }
+                }
+            });
             // Home closes the assistant's session, and with it the (unseen) call bar whose buttons
             // Wend presses: while a call lasts, the session stays, so Wend can still hang up.
             XposedHelpers.findAndHookMethod(android.service.voice.VoiceInteractionSession.class, "doHide", new XC_MethodHook() {
