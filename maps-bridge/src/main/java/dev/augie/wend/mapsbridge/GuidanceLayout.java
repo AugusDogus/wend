@@ -310,6 +310,11 @@ final class GuidanceLayout extends View {
     @Override public boolean dispatchTouchEvent(MotionEvent event) {
         if (mode == Mode.STOCK) return false;
         float x = event.getX(), y = event.getY();
+        // A sheet of Maps' over the hidden trip sheet, as an alert with its Dismiss, takes its own touches.
+        int sheet = PanelStyle.sheetEdge;
+        int[] at = new int[2];
+        getLocationInWindow(at);
+        if (sheet >= 0 && y + at[1] >= sheet) return false;
         boolean ours = (mode == Mode.COLUMN && panel.contains(x, y)) || topRect.contains(x, y) || bottomRect.contains(x, y) || hiddenCard.contains(x, y) || hiddenSheet.contains(x, y);
         if (!ours) return false;
         if (event.getActionMasked() == MotionEvent.ACTION_UP) {
