@@ -70,6 +70,7 @@ final class HomeStage extends ViewGroup implements MapsGuidance.SheetListener, M
     private final java.util.Map<View, float[]> glassMotion = new java.util.HashMap<>();
     private final java.util.Map<View, Long> glassSince = new java.util.HashMap<>();
     private Variant variant = Variant.NONE;
+    private boolean mapsOnRight = true;
     private Tide tide = Tide.CRUISE;
     /** Where each child goes this pass; children left out are gone (the media panel only out of sight). */
     private final java.util.Map<View, Rect> placed = new java.util.HashMap<>();
@@ -256,8 +257,9 @@ final class HomeStage extends ViewGroup implements MapsGuidance.SheetListener, M
     }
 
     /** Moves the real panels in (they must have no parent) and shows {@code next}. */
-    void show(Variant next) {
+    void show(Variant next, boolean mapsOnRight) {
         variant = next;
+        this.mapsOnRight = mapsOnRight;
         tide = Tide.CRUISE;
         if (maps.getParent() == null) addView(maps, 1);
         if (media.getParent() == null) addView(media, 1);
@@ -355,18 +357,19 @@ final class HomeStage extends ViewGroup implements MapsGuidance.SheetListener, M
                 // Three pieces of glass along the map's foot, each as wide as it needs: the trip at
                 // the start and the time at the end, the pins midway between them, so the gaps either
                 // side match; with no route, the pins at the start.
-                int column = Math.round((w - 2 * m - g) * .3f), left = m + column + g;
+                int column = Math.round((w - 2 * m - g) * .3f), mapWidth = w - 2 * m - g - column;
+                int beside = mapsOnRight ? m : w - m - column, left = mapsOnRight ? m + column + g : m;
                 if (callShown) {
-                    place(grokCard, m, m, m + column, h - m);
+                    place(grokCard, beside, m, beside + column, h - m);
                     mediaHidden = true;
-                } else place(media, m, m, m + column, h - m);
-                place(maps, left, m, w - m, h - m);
-                int y = h - m - m - bar, start = left + m, end = w - m - m, tripWidth = dp(150), clockWidth = dp(128);
+                } else place(media, beside, m, beside + column, h - m);
+                place(maps, left, m, left + mapWidth, h - m);
+                int y = h - m - m - bar, start = left + m, end = left + mapWidth - m, tripWidth = dp(150), clockWidth = dp(128);
                 int pins = dockView.pinsWidth(), x = (start + tripWidth + end - clockWidth - pins) / 2;
                 Rect tripAt = new Rect(start, y, start + tripWidth, y + bar), clockAt = new Rect(end - clockWidth, y, end, y + bar);
                 Rect pinsRouted = new Rect(x, y, x + pins, y + bar), pinsAlone = new Rect(start, y, start + pins, y + bar);
                 // Maps draws these in its own window, under its cards, when its module can.
-                MapsRow.tell(getContext(), new MapsRow.Row(w - m - left, h - 2 * m, inCard(tripAt, left, m), inCard(pinsRouted, left, m),
+                MapsRow.tell(getContext(), new MapsRow.Row(mapWidth, h - 2 * m, inCard(tripAt, left, m), inCard(pinsRouted, left, m),
                         inCard(pinsAlone, left, m), inCard(clockAt, left, m), dockView.pinnedPackages()));
                 if (MapsRow.drawnByMaps()) break;
                 if (routed) placed.put(trip, tripAt);

@@ -236,7 +236,7 @@ public final class MainActivity extends Activity {
             maps.setInnerCorners(settings.mapSide() == LauncherSettings.MapSide.RIGHT);
             rootLayout.setVisibility(View.GONE);
             stage.setVisibility(View.VISIBLE);
-            stage.show(variant);
+            stage.show(variant, settings.mapSide() == LauncherSettings.MapSide.RIGHT);
             return;
         }
         if (stage != null) {
