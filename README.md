@@ -1,4 +1,4 @@
-<p align="center"><img src="docs/media/wend-logo.svg" width="96" height="96" alt="Wend logo"></p>
+<p align="center"><picture><source media="(prefers-color-scheme: dark)" srcset="docs/media/wend-logo-night.svg"><img src="docs/media/wend-logo.svg" width="96" height="96" alt="Wend logo"></picture></p>
 
 <h1 align="center">Wend</h1>
 
