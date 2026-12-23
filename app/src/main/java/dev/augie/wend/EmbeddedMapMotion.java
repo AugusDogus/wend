@@ -52,11 +52,12 @@ final class EmbeddedMapMotion {
             return;
         }
         phase = Phase.PREPARING;
-        // Maps' glass keeps to the card's edges as Maps lays out fullscreen behind the cover.
-        MapsWindowMotion.prepare(panel.getContext(), panel.getWidth(), panel.getHeight(), screen.x, screen.y);
         int request = generation;
         cover.hold(() -> {
             if (phase != Phase.PREPARING) return;
+            // Maps' glass keeps to the card's edges as Maps lays out fullscreen behind the cover.
+            // Told only now: Maps hides Hug's row as it hears, and the cover still shows it.
+            MapsWindowMotion.prepare(panel.getContext(), panel.getWidth(), panel.getHeight(), screen.x, screen.y);
             // Resize once under a stationary cover. Motion only changes crop and position.
             view.setLayoutParams(new FrameLayout.LayoutParams(screen.x, screen.y));
             frame = new MapFrame(screen.x, () -> panel.post(() -> {
