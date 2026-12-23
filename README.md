@@ -4,7 +4,7 @@
 
 <p align="center">A launcher for Android 10 car head units, built for the PX6.</p>
 
-https://github.com/user-attachments/assets/1cf1a694-c676-4b99-805c-ce1088c85269
+https://github.com/user-attachments/assets/812a87c5-22d3-467a-bc60-7a2edc7ad850
 
 ## Features
 
