@@ -34,7 +34,9 @@ final class MapFrost {
     private static final Handler main = new Handler(Looper.getMainLooper());
     private static final Set<Drawable> shapes = Collections.newSetFromMap(new WeakHashMap<>());
     private static WeakReference<SurfaceView> map = new WeakReference<>(null);
-    /** The blurred copy shapes draw, and the one the next copy goes into. */
+    /** What the map is copied into, never drawn: a frame of Maps' could catch it before its blur. */
+    private static Bitmap copy;
+    /** The blurred copy shapes draw, and the one the next is blurred into. */
     private static Bitmap shown, next;
     private static boolean running, copying;
     private static final Paint pixels = new Paint(Paint.ANTI_ALIAS_FLAG | Paint.FILTER_BITMAP_FLAG);
@@ -91,15 +93,16 @@ final class MapFrost {
         main.postDelayed(MapFrost::tick, 1000 / FPS);
         if (copying || surface.getWidth() == 0 || !surface.getHolder().getSurface().isValid()) return;
         int w = Math.max(1, surface.getWidth() / SHRINK), h = Math.max(1, surface.getHeight() / SHRINK);
-        if (next == null || next.getWidth() != w || next.getHeight() != h) next = Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888);
-        Bitmap into = next;
+        if (copy == null || copy.getWidth() != w || copy.getHeight() != h) copy = Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888);
+        Bitmap from = copy;
         copying = true;
         try {
-            PixelCopy.request(surface, into, result -> {
+            PixelCopy.request(surface, from, result -> {
                 copying = false;
                 if (result != PixelCopy.SUCCESS) return;
-                blur(into);
-                next = shown != null && shown.getWidth() == w && shown.getHeight() == h ? shown : null;
+                Bitmap into = next != null && next.getWidth() == w && next.getHeight() == h ? next : Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888);
+                blur(from, into);
+                next = shown;
                 shown = into;
                 for (Drawable shape : shapes.toArray(new Drawable[0])) shape.invalidateSelf();
             }, main);
@@ -115,16 +118,16 @@ final class MapFrost {
         return false;
     }
 
-    /** Three box blurs across and down, edges repeated, as Wend's {@code Blur}. */
-    private static void blur(Bitmap bitmap) {
-        int w = bitmap.getWidth(), h = bitmap.getHeight();
+    /** Three box blurs of {@code from} across and down into {@code to}, edges repeated, as Wend's {@code Blur}. */
+    private static void blur(Bitmap from, Bitmap to) {
+        int w = from.getWidth(), h = from.getHeight();
         int[] a = new int[w * h], b = new int[w * h];
-        bitmap.getPixels(a, 0, w, 0, 0, w, h);
+        from.getPixels(a, 0, w, 0, 0, w, h);
         for (int pass = 0; pass < 3; pass++) {
             line(a, b, w, h, true);
             line(b, a, w, h, false);
         }
-        bitmap.setPixels(a, 0, w, 0, 0, w, h);
+        to.setPixels(a, 0, w, 0, 0, w, h);
     }
 
     private static void line(int[] from, int[] to, int w, int h, boolean across) {
