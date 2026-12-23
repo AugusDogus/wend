@@ -86,13 +86,18 @@ final class MapsRow {
     static void tell(Context context, Row row) {
         if (row.equals(told)) return;
         told = row;
+        heard = true;
         context.sendBroadcast(new Intent(Bridge.ROW).setPackage(EmbeddedMaps.PACKAGE).putExtras(row.extras()));
     }
 
-    /** Outside Hug: the module draws no row. */
+    /** Whether the module has heard from this Wend: until then it may hold the row of one before it. */
+    private static boolean heard;
+
+    /** Outside Hug: the module draws no row, and Maps keeps its own trip sheet. */
     static void clear(Context context) {
-        if (told == null) return;
+        if (told == null && heard) return;
         told = null;
+        heard = true;
         context.sendBroadcast(new Intent(Bridge.ROW).setPackage(EmbeddedMaps.PACKAGE));
     }
 

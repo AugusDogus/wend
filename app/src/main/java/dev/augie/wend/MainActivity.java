@@ -223,6 +223,7 @@ public final class MainActivity extends Activity {
             stage.show(home, settings.mapSide() == LauncherSettings.MapSide.RIGHT);
             return;
         }
+        MapsRow.clear(this);
         content.removeAllViews();
         int percent = settings.mapWidth().percent;
         LinearLayout.LayoutParams mapLayout = new LinearLayout.LayoutParams(0, -1, percent);
