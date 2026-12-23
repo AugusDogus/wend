@@ -56,6 +56,8 @@ final class LiveSurfaceWindow {
     private static final int EMERGE_MS = 220;
     private static final int FADE_MS = 160;
     private static final int READY_MS = 700;
+    /** How long the display waits at most for its card to be drawn without it. */
+    private static final int CARD_MS = 150;
     /**
      * After a floating window first comes to rest, a tap this soon was aimed at what it covered,
      * such as a second tap on the dock's Maps button where the video has just arrived.
@@ -109,6 +111,11 @@ final class LiveSurfaceWindow {
 
     /** In reverse the head unit shows its backup camera, which nothing of Wend's may cover. */
     private final ReverseGear.Listener reverse = reversing -> { if (running != null) running.reversing(reversing); };
+
+    /** Its card is filled with the display's source, cropped evenly, not the source shown whole in it. */
+    void fillCard() { fillsCard = true; }
+
+    private boolean fillsCard;
 
     boolean active() { return running != null; }
 
@@ -216,8 +223,16 @@ final class LiveSurfaceWindow {
             windows.addView(next.overlay, params);
             if (next.placement == null) routeHome();
             else next.takeTouches();
-            next.overlay.getViewTreeObserver().registerFrameCommitCallback(next::attach);
+            next.overlay.getViewTreeObserver().registerFrameCommitCallback(next::overlayDrawn);
             next.overlay.invalidate();
+            if (next.card.isAttachedToWindow() && next.card.isShown()) {
+                // What the card shows without the display is drawn before the display leaves it,
+                // or the empty card would show through in between.
+                next.waitingForCard = true;
+                next.card.getViewTreeObserver().registerFrameCommitCallback(next::cardDrawn);
+                next.card.invalidate();
+                next.overlay.postDelayed(next::cardDrawn, CARD_MS);
+            }
             next.overlay.postDelayed(next.deadline, READY_MS);
         } catch (ReflectiveOperationException | RuntimeException error) { next.fail(error); }
     }
@@ -396,13 +411,28 @@ final class LiveSurfaceWindow {
             overlay.setOnTouchListener((view, event) -> touch(event));
         }
 
+        /** Whether Wend's window has yet to draw the card as it is without the display. */
+        boolean waitingForCard;
+        private boolean overlayReady;
+
+        void overlayDrawn() {
+            overlayReady = true;
+            if (!waitingForCard) attach();
+        }
+
+        void cardDrawn() {
+            if (!waitingForCard) return;
+            waitingForCard = false;
+            if (overlayReady) attach();
+        }
+
         void attach() {
             if (phase != Phase.WAITING) return;
             overlay.removeCallbacks(deadline);
             try {
                 if (placement != null) createOutline();
                 boolean emerging = entry == Entry.EMERGING;
-                current = emerging ? emergeFrom() : SurfacePlacement.fit(source, cardOnScreen());
+                current = emerging ? emergeFrom() : inCard(cardOnScreen());
                 currentRadius = emerging ? radius : 0;
                 currentOutline = 0;
                 currentAlpha = emerging ? 0 : 1;
@@ -441,13 +471,16 @@ final class LiveSurfaceWindow {
             return new Rect(location[0], location[1], location[0] + card.getWidth(), location[1] + card.getHeight());
         }
 
+        /** The display in its card at {@code at}, as the card itself shows it. */
+        SurfacePlacement inCard(Rect at) { return fillsCard ? SurfacePlacement.cover(source, at) : SurfacePlacement.fit(source, at); }
+
         RectF floated() { return floatingSource != null ? floatingSource : source; }
 
         SurfacePlacement emergeFrom() { return SurfacePlacement.fit(floated(), placement.rest(corner)).scaled(EMERGE_SCALE); }
 
         SurfacePlacement placementFor(Target next) {
             switch (next) {
-                case CARD: return SurfacePlacement.fit(source, cardOnScreen());
+                case CARD: return inCard(cardOnScreen());
                 case CORNER: return SurfacePlacement.fit(floated(), placement.rest(corner));
                 case WHOLE: return whole;
                 case GONE: return away != null ? away : current;
@@ -813,8 +846,7 @@ final class LiveSurfaceWindow {
         void restoreSurface(boolean hidden) {
             try {
                 if (!hidden && surface.hostAvailable()) {
-                    SurfacePlacement preview = SurfacePlacement.fit(source,
-                            new Rect(0, 0, card.getWidth(), card.getHeight()));
+                    SurfacePlacement preview = inCard(new Rect(0, 0, card.getWidth(), card.getHeight()));
                     preview.crop(crop);
                     surface.restorePreview(preview.scale, preview.x, preview.y, crop);
                 } else surface.restoreHidden();

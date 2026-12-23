@@ -60,6 +60,7 @@ final class EmbeddedVideo extends FrameLayout {
         host = context;
         this.presentationEnded = presentationEnded;
         window = new LiveSurfaceWindow(context, WINDOW_TITLE, "WendVideo");
+        window.fillCard();
         context.getSystemService(WindowManager.class).getDefaultDisplay().getRealSize(displaySize);
         setBackgroundColor(android.graphics.Color.BLACK);
         setClipChildren(true);
@@ -220,14 +221,12 @@ final class EmbeddedVideo extends FrameLayout {
         if (state != State.SHOWN || playerSurface == null || previousBounds == null
                 || presentation != VideoCardState.PLAYING || !hostActive) return false;
         cancelPreparation();
+        // The card it leaves keeps its last frame rather than an empty black slot.
         freshenStill();
+        cover.setVisibility(VISIBLE);
         window.open(this, playerSurface, source(previousBounds), displaySize, open,
                 this::presentationRestored, reached);
-        if (window.active()) {
-            // The card it leaves keeps the last still rather than an empty black slot.
-            cover.setVisibility(VISIBLE);
-            postDelayed(inspect, 300);
-        }
+        if (window.active()) postDelayed(inspect, 300);
         return true;
     }
 
@@ -272,6 +271,7 @@ final class EmbeddedVideo extends FrameLayout {
         }
         cancelPreparation();
         freshenStill();
+        cover.setVisibility(VISIBLE);
         // Before Wend stops: its hidden window must not power off the playing display.
         playerLifecycle.presentElsewhere();
         try {
@@ -285,10 +285,11 @@ final class EmbeddedVideo extends FrameLayout {
         if (!window.active()) {
             appSwitches.stop();
             playerLifecycle.returnToHost();
+            // The video stays in its card, live.
+            cover.setVisibility(GONE);
             return null;
         }
         Log.i("WendVideo", "Floating live video above Maps in the " + corner + " corner");
-        cover.setVisibility(VISIBLE);
         postDelayed(inspect, 500);
         int[] location = new int[2];
         getLocationOnScreen(location);

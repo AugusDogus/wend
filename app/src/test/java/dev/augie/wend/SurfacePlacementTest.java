@@ -36,6 +36,20 @@ public class SurfacePlacementTest {
         assertEquals(405f / 720, visible.width() / visible.height(), .001f);
     }
 
+    @Test public void aCardIsFilledCroppingTheVideoEvenly() {
+        // Hug's video card, nearly square, and a video as wide as its display.
+        Rect card = new Rect(36, 36, 368, 392);
+        SurfacePlacement covering = SurfacePlacement.cover(new RectF(0, 0, 1280, 720), card);
+        assertRect(new RectF(card), covering.visible());
+        assertEquals(0, covering.crop.top, .01f);
+        assertEquals(720, covering.crop.bottom, .01f);
+        assertEquals("As much cropped on either side", covering.crop.left, 1280 - covering.crop.right, .01f);
+    }
+
+    @Test public void aCardOfTheVideosShapeShowsAllOfIt() {
+        assertRect(decoder, SurfacePlacement.cover(decoder, new Rect(109, 111, 429, 291)).crop);
+    }
+
     @Test public void movingBetweenCardAndCornerKeepsTheCropAndMovesTheEdgesLinearly() {
         SurfacePlacement card = SurfacePlacement.fit(decoder, new Rect(109, 111, 429, 291));
         SurfacePlacement corner = SurfacePlacement.fit(decoder, new Rect(824, 453, 1256, 696));

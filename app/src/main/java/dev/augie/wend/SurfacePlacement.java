@@ -27,6 +27,13 @@ final class SurfacePlacement {
                 new RectF(source));
     }
 
+    /** Fills {@code target} with {@code source}, what does not fit cropped evenly, as a card shows it. */
+    static SurfacePlacement cover(RectF source, Rect target) {
+        float scale = Math.max(target.width() / source.width(), target.height() / source.height());
+        float beside = (source.width() - target.width() / scale) / 2, above = (source.height() - target.height() / scale) / 2;
+        return fit(new RectF(source.left + beside, source.top + above, source.right - beside, source.bottom - above), target);
+    }
+
     /** The whole display at pixel scale one. */
     static SurfacePlacement fullscreen(int width, int height) {
         return new SurfacePlacement(1, 0, 0, new RectF(0, 0, width, height));
