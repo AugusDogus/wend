@@ -61,13 +61,15 @@ theme), which Maps keeps; Wend does not change it.
 
 ## Moving background
 
-Behind the home screen, NEAT's default animated gradient flows (`NeatScene`).
-`MovingBackground` draws it with OpenGL ES 2.0
+Behind the home screen, the NEAT gradient by FireCMS (MIT with the Commons Clause; the notice is in
+`NeatScene`) flows in a night's colors: navy, violet, magenta and cyan, the brightest covering the
+least, slower than NEAT's default and with waves too low to fold over each other, which showed as
+stepped edges at this size. `MovingBackground` draws it with OpenGL ES 2.0
 on its own thread into a `TextureView` a quarter of the screen's size, at most 30 frames a
 second and only while Wend is started; without OpenGL the still gradient shows. Maps' card
 corners sit over Maps' own surface, so they copy the background's pixels there with each frame
-(`MovingBackground.probe`, `MapCornerMask`). On the emulator the background's thread used about
-7% of one core and 1 of 187 frames was janky; it has not run on the PX6 yet.
+(`MovingBackground.probe`, `MapCornerMask`). On the emulator the background's thread uses about
+9% of one core and none of 735 frames was janky; this gradient has not run on the PX6 yet.
 
 ## App catalog
 

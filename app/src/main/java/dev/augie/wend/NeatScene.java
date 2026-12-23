@@ -9,12 +9,17 @@ import java.nio.ShortBuffer;
 
 /**
  * OpenGL ES 2.0 port of the NEAT animated gradient by FireCMS
- * (https://github.com/firecmsco/neat), reproducing its default editor look,
- * {@code NEAT_PRESET}: a 50x80 plane tilted by -PI/3.5 under an orthographic
- * camera, displaced by Perlin waves, coloured by five simplex-noise layers over a
- * base colour, with height-based highlights/shadows and saturation. Every feature
- * the preset leaves off (grain, texture, flow distortion, fresnel and the rest),
- * the watermark and mouse handling are omitted.
+ * (https://github.com/firecmsco/neat): a 50x80 plane tilted by -PI/3.5 under an
+ * orthographic camera, displaced by Perlin waves, coloured by five simplex-noise
+ * layers over a base colour, with height-based highlights/shadows and saturation.
+ * What NEAT's default preset leaves off (grain, texture, flow distortion, fresnel
+ * and the rest), the watermark and mouse handling are omitted.
+ *
+ * <p>Changed for Wend: the colours are a night's, navy, violet, magenta and cyan, the
+ * brightest in the layers that cover least; it moves slower, beside a map; and its
+ * waves are {@link #AMPLITUDE} high, not 3.75, so the plane never folds over itself.
+ * NEAT's does in nearly every frame, a hard edge that shows as steps at Wend's quarter
+ * size. Without folds it needs no depth buffer.
  *
  * <p>NEAT is used under its license, reproduced here:
  *
@@ -65,15 +70,21 @@ import java.nio.ShortBuffer;
  * Licensor: FireCMS
  * </pre>
  *
- * <p>All methods run on the GL thread. Draws expect a depth buffer, as NEAT's
- * canvas has one.
+ * <p>All methods run on the GL thread.
  */
 final class NeatScene {
     // NEAT's PLANE_WIDTH and PLANE_HEIGHT.
     private static final double PLANE_WIDTH = 50;
     private static final double PLANE_HEIGHT = 80;
-    // Preset speed 2.5, which NEAT stores divided by 20.
-    private static final double SPEED = 2.5 / 20;
+    // NEAT's speed 1 (its preset has 2.5), which it stores divided by 20.
+    private static final double SPEED = 1.0 / 20;
+    /**
+     * The waves' height. Seen from the camera's tilt the plane folds over itself where they are
+     * steeper than cot(PI / 3.5); NEAT's noise is at its steepest below that up to a height of 1.9.
+     */
+    private static final String AMPLITUDE = "1.75";
+    /** The base colour, then NEAT's five layers over it, from the one that covers most to least. */
+    private static final int[] COLORS = {0x49166E, 0x0A0838, 0x6A2FB0, 0x060420, 0xC9349F, 0x4FC4EE};
     // Mesh built in init(), sized for the head unit's 1280x720 buffer.
     private static final int INITIAL_WIDTH = 1280;
     private static final int INITIAL_HEIGHT = 720;
@@ -195,7 +206,7 @@ final class NeatScene {
 
     // NEAT's vertex shader with the preset's flags and uniforms folded in:
     // flat shading, flow field a no-op (flowEase 0, flowDistortionA 0), yOffset 0,
-    // wave frequency 0.08/0.12, amplitude 3.75, pressure (0.75, 1.0), blending 0.8.
+    // wave frequency 0.08/0.12, pressure (0.75, 1.0), blending 0.8.
     private static final String VERTEX_SHADER =
             "precision highp float;\n"
             + "attribute vec4 a_vertex;\n" // plane x, y, then uv
@@ -218,18 +229,18 @@ final class NeatScene {
             + "    vec2 position = a_vertex.xy;\n"
             + "    vec2 uv = a_vertex.zw;\n"
             + "    float displacement = cnoise(vec3(0.08 * position.x + t, 0.12 * position.y + t, t));\n"
-            + "    vec3 color = vec3(255.0, 87.0, 114.0) / 255.0;\n"
-            + "    color = layer(color, vec3(76.0, 180.0, 187.0) / 255.0, 1.0, uv, t);\n"
-            + "    color = layer(color, vec3(255.0, 198.0, 0.0) / 255.0, 2.0, uv, t);\n"
-            + "    color = layer(color, vec3(139.0, 106.0, 230.0) / 255.0, 3.0, uv, t);\n"
-            + "    color = layer(color, vec3(46.0, 14.0, 199.0) / 255.0, 4.0, uv, t);\n"
-            + "    color = layer(color, vec3(255.0, 154.0, 158.0) / 255.0, 5.0, uv, t);\n"
+            + "    vec3 color = " + color(0) + ";\n"
+            + "    color = layer(color, " + color(1) + ", 1.0, uv, t);\n"
+            + "    color = layer(color, " + color(2) + ", 2.0, uv, t);\n"
+            + "    color = layer(color, " + color(3) + ", 3.0, uv, t);\n"
+            + "    color = layer(color, " + color(4) + ", 4.0, uv, t);\n"
+            + "    color = layer(color, " + color(5) + ", 5.0, uv, t);\n"
             + "    v_color = color;\n"
             + "    v_displacement = displacement;\n"
-            + "    gl_Position = u_mvp * vec4(position, displacement * 3.75, 1.0);\n" // normal is +z
+            + "    gl_Position = u_mvp * vec4(position, displacement * " + AMPLITUDE + ", 1.0);\n" // normal is +z
             + "}\n";
 
-    // NEAT's flat-shading path: highlights 0.05, shadows 0.01, saturation 1 + 0.7,
+    // NEAT's flat-shading path: highlights 0.05, shadows 0.01, saturation 1.2,
     // brightness 1. Alpha is 1, so NEAT's alpha blend is a no-op and is left off.
     private static final String FRAGMENT_SHADER =
             "#ifdef GL_FRAGMENT_PRECISION_HIGH\n"
@@ -243,7 +254,7 @@ final class NeatScene {
             + "    vec3 color = v_color + v_displacement * 0.05;\n"
             + "    float heightShadow = 1.0 - v_displacement;\n"
             + "    color -= heightShadow * heightShadow * 0.01;\n"
-            + "    color = mix(vec3(dot(color, vec3(0.2125, 0.7154, 0.0721))), color, 1.7);\n"
+            + "    color = mix(vec3(dot(color, vec3(0.2125, 0.7154, 0.0721))), color, 1.2);\n"
             + "    gl_FragColor = vec4(color, 1.0);\n"
             + "}\n";
 
@@ -257,9 +268,6 @@ final class NeatScene {
     private int matrixWidth;
     private int matrixHeight;
     private final float[] mvp = new float[16];
-
-    NeatScene() {
-    }
 
     void init() {
         int vertex = compile(GLES20.GL_VERTEX_SHADER, VERTEX_SHADER);
@@ -298,8 +306,6 @@ final class NeatScene {
         uploadMesh(segmentsFor(INITIAL_WIDTH, INITIAL_HEIGHT));
     }
 
-    void draw(int width, int height, float seconds) { draw(width, height, width, height, seconds); }
-
     /**
      * Draws into a buffer {@code bufferWidth} by {@code bufferHeight} what NEAT shows on a canvas
      * {@code canvasWidth} by {@code canvasHeight}: its camera and mesh follow the canvas's size, so
@@ -322,13 +328,7 @@ final class NeatScene {
         GLES20.glViewport(0, 0, Math.max(1, bufferWidth), Math.max(1, bufferHeight));
         GLES20.glDisable(GLES20.GL_BLEND);
         GLES20.glDisable(GLES20.GL_CULL_FACE);
-        GLES20.glEnable(GLES20.GL_DEPTH_TEST);
-        GLES20.glDepthFunc(GLES20.GL_LESS);
-        GLES20.glDepthMask(true);
-        // Background #003FFF, alpha 1.
-        GLES20.glClearColor(0f, 63f / 255f, 1f, 1f);
-        GLES20.glClearDepthf(1f);
-        GLES20.glClear(GLES20.GL_COLOR_BUFFER_BIT | GLES20.GL_DEPTH_BUFFER_BIT);
+        GLES20.glDisable(GLES20.GL_DEPTH_TEST);
 
         GLES20.glUseProgram(program);
         // NEAT advances its clock by real seconds times speed.
@@ -357,10 +357,18 @@ final class NeatScene {
         indexCount = 0;
     }
 
-    /** NEAT's _segmentsFor for a plane at resolution 1: about one segment per 6 px, 24 to 240. */
+    /**
+     * About one segment per 24 px of the canvas, 24 to 240: a quarter of NEAT's each way, as Wend
+     * draws at a quarter of the size, so a sixteenth of its noise to work out each frame.
+     */
     static int segmentsFor(int width, int height) {
         int longest = Math.max(width, height);
-        return (int) Math.min(240, Math.max(24, Math.round(longest / 6.0)));
+        return (int) Math.min(240, Math.max(24, Math.round(longest / 24.0)));
+    }
+
+    private static String color(int layer) {
+        int rgb = COLORS[layer];
+        return "vec3(" + (rgb >> 16) + ".0, " + (rgb >> 8 & 0xFF) + ".0, " + (rgb & 0xFF) + ".0) / 255.0";
     }
 
     private static int compile(int type, String source) {

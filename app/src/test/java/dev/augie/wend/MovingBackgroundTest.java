@@ -34,4 +34,12 @@ public class MovingBackgroundTest {
         assertTrue("The copy covers the corner", shown.contains(new RectF(447, 0, 477, 30)));
         assertEquals("Each buffer pixel spans four of the view's", new RectF(440, 0, 484, 36), shown);
     }
+
+    @Test public void theGradientsMeshFollowsTheScreensSizeAndFitsItsIndices() {
+        assertEquals(53, NeatScene.segmentsFor(1280, 720));
+        assertEquals("Turned, the same mesh", 53, NeatScene.segmentsFor(720, 1280));
+        assertEquals("Never coarser than this", 24, NeatScene.segmentsFor(1, 1));
+        int most = NeatScene.segmentsFor(100_000, 100_000);
+        assertTrue("Every vertex has a 16-bit index", (most + 1) * (most + 1) <= 1 << 16);
+    }
 }

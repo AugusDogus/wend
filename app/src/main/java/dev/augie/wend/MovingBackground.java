@@ -25,8 +25,8 @@ import java.util.HashMap;
 import java.util.Map;
 
 /**
- * Wend's home background: NEAT's default animated gradient ({@link NeatScene}). OpenGL draws it on
- * its own thread at a quarter of the view's size (soft gradients lose nothing when the view scales
+ * Wend's home background: NEAT's animated gradient in a night's colors ({@link NeatScene}). OpenGL
+ * draws it on its own thread at a quarter of the view's size (soft gradients lose nothing when the view scales
  * them up) and at most {@link #FPS} frames a second, only while {@link #active}. Without OpenGL the
  * view stays transparent, and whatever is behind it shows.
  *
@@ -318,7 +318,7 @@ final class MovingBackground extends TextureView implements TextureView.SurfaceT
                 EGLConfig[] configs = new EGLConfig[1];
                 int[] found = new int[1];
                 int[] wanted = {EGL14.EGL_RED_SIZE, 8, EGL14.EGL_GREEN_SIZE, 8, EGL14.EGL_BLUE_SIZE, 8,
-                        EGL14.EGL_DEPTH_SIZE, 16, EGL14.EGL_RENDERABLE_TYPE, EGL14.EGL_OPENGL_ES2_BIT, EGL14.EGL_NONE};
+                        EGL14.EGL_RENDERABLE_TYPE, EGL14.EGL_OPENGL_ES2_BIT, EGL14.EGL_NONE};
                 if (!EGL14.eglChooseConfig(display, wanted, 0, configs, 0, 1, found, 0) || found[0] == 0) {
                     throw new IllegalStateException("No OpenGL ES 2 configuration");
                 }
