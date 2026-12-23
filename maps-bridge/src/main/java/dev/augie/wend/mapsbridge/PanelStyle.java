@@ -423,12 +423,15 @@ final class PanelStyle implements Application.ActivityLifecycleCallbacks {
         if (slider != null && GuidanceState.guiding) fillRoundButtons(root, slider, density);
         if (slider != null && slider.getTranslationY() == 0) styleHandles(slider, density);
         // Planning a route, the footer with Start covers the route sheet's scrolling bottom: in the
-        // glass's color, opaque, as the sheet's own fills under it are cleared. Guiding (as on
-        // arrival, where it lies over the arrival sheet's foot), the footer keeps Maps' own.
+        // glass's color, opaque, as the sheet's own fills under it are cleared. Guiding, a prompt
+        // of Maps' (an alert, a faster route) is a sheet of its own there, over Wend's row. On
+        // arrival, where it lies over the arrival sheet's foot, the footer keeps Maps' own.
         View footer = find(root, "footer_container");
-        boolean planning = footer != null && footer.isShown() && !GuidanceState.guiding;
+        boolean planning = footer != null && footer.isShown() && !GuidanceState.guiding, prompting = prompt(root) != null;
         if (planning && !(footer.getBackground() instanceof Cover)) paint(footer, new Cover());
-        else if (!planning && footer != null && footer.getBackground() instanceof Cover) restore(footer);
+        else if (prompting && !(footer.getBackground() instanceof Glass)) paint(footer, new Glass(CARD_RADIUS_DP * density, 0, density));
+        else if (!planning && !prompting && footer != null
+                && (footer.getBackground() instanceof Cover || footer.getBackground() instanceof Glass)) restore(footer);
         // Its own fills go clear over the cover; it counts as the surface.
         if (footer != null && footer.isShown()) themeWide(footer, density, 0, 0, true);
         View speed = find(root, "speedometer");
@@ -465,6 +468,16 @@ final class PanelStyle implements Application.ActivityLifecycleCallbacks {
             }
             pinAboveSheet(root, recenter, space);
         }
+    }
+
+    /**
+     * The footer while it shows a prompt of Maps' over guidance, as a weather alert, or null; not
+     * for Maps' report sheet, which the menu's panel shows instead.
+     */
+    private View prompt(View root) {
+        if (!GuidanceState.guiding || heldFooter != null || menu != null && menu.wantsReport()) return null;
+        View footer = find(root, "footer_container"), prompt = find(root, "navigation_prompt");
+        return footer != null && prompt != null && prompt.isShown() && contains(footer, prompt) ? footer : null;
     }
 
     /** Moves {@code box} so its left edge is 12 dp in from the card's and its bottom 12 dp above the trip sheet. */
@@ -667,7 +680,7 @@ final class PanelStyle implements Application.ActivityLifecycleCallbacks {
         float gap = SPACE_DP * density, column = guidanceLayout.columnRight();
         float clearTop = inRoot(root, guidanceLayout, guidanceLayout.topBottom());
         float clearBottom = mode == GuidanceLayout.Mode.COMPACT ? inRoot(root, guidanceLayout, guidanceLayout.bottomTop())
-                : root.getHeight() - bottomInset(root);
+                : prompt(root) != null ? sheetTop(root) : root.getHeight() - bottomInset(root);
         Rect clear = new Rect(Float.isNaN(column) ? 0 : Math.round(column), Float.isNaN(clearTop) ? topInset(root) + inset(root, "debug.wend.maps.top")
                 : Math.round(clearTop + gap), root.getWidth(), Math.round(clearBottom - gap));
         if (frame != null) {
@@ -1223,6 +1236,11 @@ final class PanelStyle implements Application.ActivityLifecycleCallbacks {
      * nothing placed above it moves.
      */
     private float sheetTop(View root) {
+        View prompt = prompt(root);
+        if (prompt != null) {
+            // Where the prompt comes to rest, as Maps slides it in.
+            return inRoot(root, prompt, -prompt.getTranslationY());
+        }
         if (layoutMode() == GuidanceLayout.Mode.COMPACT) return inRoot(root, guidanceLayout, guidanceLayout.bottomTop());
         if (layoutMode() == GuidanceLayout.Mode.COLUMN) return root.getHeight();
         if (layoutMode() == GuidanceLayout.Mode.TOP || layoutMode() == GuidanceLayout.Mode.BARE) {
