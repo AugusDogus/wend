@@ -422,16 +422,28 @@ final class WendRow extends FrameLayout {
             View piece = getChildAt(i);
             Rect to = target(piece);
             if (to == null) continue;
-            if (piece.getMeasuredWidth() != to.width() || piece.getMeasuredHeight() != to.height()) {
+            if (piece.isLayoutRequested() || piece.getMeasuredWidth() != to.width() || piece.getMeasuredHeight() != to.height()) {
                 piece.measure(MeasureSpec.makeMeasureSpec(to.width(), MeasureSpec.EXACTLY), MeasureSpec.makeMeasureSpec(to.height(), MeasureSpec.EXACTLY));
             }
             piece.layout(to.left - at[0], to.top - at[1], to.right - at[0], to.bottom - at[1]);
         }
     }
 
+    /**
+     * A piece's words changed (the clock's minute, wider at 10:00 than at 9:59): laid out again here
+     * by the next frame, as Maps' layout may not come to the row for it, and its size stays the same.
+     */
+    @Override public void requestLayout() {
+        super.requestLayout();
+        if (isAttachedToWindow()) postOnAnimation(() -> {
+            View over = frame.get();
+            if (over != null && isLayoutRequested()) fit(over);
+        });
+    }
+
     /** Lays the row over the map frame, at each of Maps' layouts. */
     private void fit(View frame) {
-        if (getWidth() != frame.getWidth() || getHeight() != frame.getHeight() || getLeft() != frame.getLeft() || getTop() != frame.getTop()) {
+        if (isLayoutRequested() || getWidth() != frame.getWidth() || getHeight() != frame.getHeight() || getLeft() != frame.getLeft() || getTop() != frame.getTop()) {
             measure(MeasureSpec.makeMeasureSpec(frame.getWidth(), MeasureSpec.EXACTLY), MeasureSpec.makeMeasureSpec(frame.getHeight(), MeasureSpec.EXACTLY));
             layout(frame.getLeft(), frame.getTop(), frame.getRight(), frame.getBottom());
         }
