@@ -164,9 +164,10 @@ final class WindowMotion {
     private static boolean posted;
 
     private static void frame() {
-        if (posted) return;
+        // Every time, also while the next frame is posted: what Maps just laid out elsewhere is
+        // drawn this frame, and without its shift it would jump there and back.
         apply(SystemClock.uptimeMillis());
-        if (moving || !easing.isEmpty()) {
+        if (!posted && (moving || !easing.isEmpty())) {
             posted = true;
             Choreographer.getInstance().postFrameCallback(nanos -> {
                 posted = false;
