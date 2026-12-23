@@ -168,6 +168,7 @@ final class PanelStyle implements Application.ActivityLifecycleCallbacks {
         // Maps' sheets slide without laying out: their top edge is followed each frame.
         ViewTreeObserver.OnPreDrawListener sheet = () -> {
             followSheet(root);
+            releaseScrims();
             return true;
         };
         following.put(activity, sheet);
@@ -1171,7 +1172,8 @@ final class PanelStyle implements Application.ActivityLifecycleCallbacks {
     /** Lays the list out tall enough for every tile (it shows a few and scrolls), keeping its height to put back. */
     private void growList(View list) {
         if (list == grownList) return;
-        restoreList();
+        // The list alone: the footer stays cut away, or Maps' sheet would show for a frame.
+        shrinkList();
         ViewGroup.LayoutParams size = list.getLayoutParams();
         if (size == null) return;
         grownList = list;
@@ -1195,6 +1197,7 @@ final class PanelStyle implements Application.ActivityLifecycleCallbacks {
     private void holdScrim(View root) {
         View group = find(root, "fullscreens_group");
         if (!(group instanceof ViewGroup)) return;
+        scrimsLeft = 0;
         ViewGroup layers = (ViewGroup) group;
         for (int i = 0; i < layers.getChildCount(); i++) {
             View layer = layers.getChildAt(i);
@@ -1208,11 +1211,37 @@ final class PanelStyle implements Application.ActivityLifecycleCallbacks {
     }
 
     private final java.util.List<View> heldScrims = new java.util.ArrayList<>();
+    /** Since when the report sheet the held scrims were under is gone, or 0 while it is there. */
+    private long scrimsLeft;
+
+    /**
+     * Before each frame: gives a held scrim back once Maps has put it away itself, which it does a
+     * frame after its sheet (given back with the sheet, it darkened the card for that frame), or
+     * once a moment has passed.
+     */
+    private void releaseScrims() {
+        if (scrimsLeft == 0) return;
+        boolean late = android.os.SystemClock.uptimeMillis() - scrimsLeft > SHEET_LEAVE_MS;
+        for (View scrim : new java.util.ArrayList<>(heldScrims)) {
+            if (!late && asked(scrim) == View.VISIBLE) continue;
+            release(scrim);
+            heldScrims.remove(scrim);
+        }
+        if (heldScrims.isEmpty()) scrimsLeft = 0;
+    }
 
     private void restoreList() {
         unclipFooter();
-        for (View scrim : heldScrims) release(scrim);
-        heldScrims.clear();
+        if (!heldScrims.isEmpty() && scrimsLeft == 0) {
+            scrimsLeft = android.os.SystemClock.uptimeMillis();
+            View any = heldScrims.get(0);
+            any.getRootView().postDelayed(any.getRootView()::invalidate, SHEET_LEAVE_MS + 16);
+        }
+        shrinkList();
+    }
+
+    /** Gives the list {@link #growList} grew its height back. */
+    private void shrinkList() {
         if (grownList == null) return;
         ViewGroup.LayoutParams size = grownList.getLayoutParams();
         if (size != null) {
