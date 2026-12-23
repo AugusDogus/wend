@@ -12,8 +12,8 @@ https://github.com/user-attachments/assets/1cf1a694-c676-4b99-805c-ce1088c85269
 - **Music controls** for whichever app is playing, with a music app of your choice (YouTube Music by default) for the panel's open button.
 - **Floating windows.** Open a video fullscreen while navigating and Maps floats above it with its next-turn card; open Maps and a playing YouTube video floats above it. Drag a window to any corner, tap it for play/pause, fullscreen and close, double-tap to swap, or drag it off the bottom to close it.
 - **Resumes guidance** if Maps is killed mid-trip.
-- **App drawer** with instant search, and a **dock bar** of up to nine apps; swipe it up for the drawer.
-- **Settings sheet** for the map side and width, dock apps, music app and floating windows.
+- **App drawer** with instant search. With the Maps bridge, the trip, three pinned apps and the clock sit over the map; without it, a **dock bar** holds up to nine apps.
+- **Settings sheet** for the map's side (and its width, without the Maps bridge), dock apps, music app and floating windows.
 
 ## Install on the PX6
 
@@ -30,7 +30,7 @@ Then press Home, pick Wend and tap Always. Requires JDK 17+ and Android SDK plat
 
 ## Optional: Maps bridge
 
-[`maps-bridge`](maps-bridge/README.md) is an LSPosed module that runs inside Google Maps and hands Wend its turn-by-turn guidance, read from Maps' own navigation state, and its destination. Floating Maps' next-turn card, resuming trips, and the agent tools need it; the rest of Wend works without it.
+[`maps-bridge`](maps-bridge/README.md) is an LSPosed module that runs inside Google Maps and hands Wend its turn-by-turn guidance, read from Maps' own navigation state, and its destination. It also gives Wend the full-height layout and the map styling in the video above. Floating Maps' next-turn card, resuming trips, and the agent tools need it too; the rest of Wend works without it, with the dock bar under shorter cards.
 
 ## Docs
 

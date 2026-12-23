@@ -13,6 +13,22 @@ None of this has run on the PX6. Validation happened per lane on Android 10
 emulators (1280 x 720, 240 dpi); [Validation scope](#validation-scope) says what was
 checked before the merge, on the merged build, and for the review fixes.
 
+## Home's two layouts
+
+`HomeStage.variant` picks one as Wend starts:
+
+- **Hug**, where the Maps bridge (`maps-bridge/`) is installed: the media card and Maps' card are
+  the full height of the screen, and a row of glass lies over the map's foot: the trip (a tap asks
+  "End route", a second one ends it), up to three pinned apps with an Apps tile, and the clock.
+  The bridge draws that row inside Maps, under Maps' own sheets (`WendRow`), and leaves out Maps'
+  trip sheet, which the row stands in for. Settings has the map's side but no width, as the row
+  needs the wider map.
+- **Home's own**, without the bridge: the cards over a dock bar, as below. Without the bridge, Hug's
+  row would cover Maps' trip sheet, with the arrival time and the button that ends the route.
+
+The system property `debug.wend.home` picks a layout by name instead (`none`, `fused_hug`, or one of
+the prototypes in `HomeStage.Variant`), read as Wend starts.
+
 ## Cards and bar
 
 Since 2026-11-18 the home screen is laid out like VIVID Car Launcher's, to one system:
