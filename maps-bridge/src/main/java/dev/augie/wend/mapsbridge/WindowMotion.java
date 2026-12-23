@@ -62,6 +62,8 @@ final class WindowMotion {
      */
     private static final Map<View, Float> laidOutY = new WeakHashMap<>();
     private static final Map<View, float[]> easing = new WeakHashMap<>();
+    /** Where views along the top belong in the window, for those {@link #place}d there. */
+    private static final Map<View, Float> belongs = new WeakHashMap<>();
 
     private WindowMotion() { }
 
@@ -132,11 +134,24 @@ final class WindowMotion {
         for (Map.Entry<View, Integer> entry : views.entrySet()) {
             if ((entry.getValue() & TOP) == 0) continue;
             View view = entry.getKey();
-            float y = laidOutY(view), shift = easingShift(view, now);
+            float y = restingY(view), shift = easingShift(view, now);
             Float before = laidOutY.put(view, y);
             if (before != null && Math.abs(before - y) > 1 && !moving) easing.put(view, new float[]{before - y + shift, now});
         }
         frame();
+    }
+
+    /**
+     * {@code view} belongs at {@code y} in the window. Maps can lay it out elsewhere for a pass or
+     * more, as the status bar comes, until its margins catch up: it is drawn where it belongs, and
+     * eases there and nowhere else.
+     */
+    static void place(View view, float y) { belongs.put(view, y); }
+
+    /** Where {@code view} belongs, or else is laid out. */
+    private static float restingY(View view) {
+        Float y = belongs.get(view);
+        return y == null ? laidOutY(view) : y;
     }
 
     /** Where {@code view} is laid out in its window, its translations in but not its animation matrix. */
@@ -211,7 +226,7 @@ final class WindowMotion {
             int at = entry.getValue();
             View view = entry.getKey();
             float x = (at & RIGHT) != 0 ? dx : 0;
-            float y = (at & BOTTOM) != 0 ? dyBottom : (at & TOP) != 0 ? dyTop + easingShift(view, now) : 0;
+            float y = (at & BOTTOM) != 0 ? dyBottom : (at & TOP) != 0 ? dyTop + easingShift(view, now) + restingY(view) - laidOutY(view) : 0;
             if (x == 0 && y == 0) {
                 view.setAnimationMatrix(null);
             } else {

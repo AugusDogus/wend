@@ -416,6 +416,7 @@ final class PanelStyle implements Application.ActivityLifecycleCallbacks {
                 turnCard.setLayoutParams(margins);
             }
             glassWide(turnCard, density, INNER_RADIUS_DP * density, INNER_RADIUS_DP * density);
+            WindowMotion.place(turnCard, wantTop);
             anchor(turnCard, WindowMotion.TOP);
             checkGlass(turnCard);
         }
