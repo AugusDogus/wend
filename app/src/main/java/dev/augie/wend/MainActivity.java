@@ -18,6 +18,7 @@ public final class MainActivity extends Activity {
     private LauncherSettings settings;
     private Dock dock;
     private int dockCapacity;
+    /** Hug's dock fits three pins and its Apps tile between the trip and the clock. */
     private static final int HUG_PINS = 3;
     private FrostedBackdrop backdrop;
     private MovingBackground background;
@@ -63,7 +64,8 @@ public final class MainActivity extends Activity {
         int inset = BuildConfig.WINDOWED_MAPS ? getResources().getDimensionPixelSize(
                 getResources().getIdentifier("status_bar_height", "dimen", "android")) : 0;
         root.setPadding(0, inset, 0, 0);
-        dockCapacity = dockCapacity(this);
+        home = HomeStage.variant(this, systemProperty("debug.wend.home"));
+        dockCapacity = home == HomeStage.Variant.FUSED_HUG ? HUG_PINS : dockCapacity(this);
         dock = new Dock(this, AppCatalog.get(this), settings.dockPins(dockCapacity), new Dock.Actions() {
             @Override public void openApp(String packageName) { AppLaunch.open(MainActivity.this, packageName); }
             @Override public void showApps() { MainActivity.this.showApps(); }
@@ -84,7 +86,6 @@ public final class MainActivity extends Activity {
         bar.setMargins(margin, Ui.dp(this, Ui.CARD_GAP_DP), margin, margin);
         root.addView(dock, bar);
         rootLayout = root;
-        dockBar = bar;
         maps = BuildConfig.WINDOWED_MAPS ? new WindowedMaps(this) : new EmbeddedMaps(this, settings::resumeGuidance);
         maps.showOver(background);
         media = new MediaPanel(this, settings::musicApp, this::openMusic, this::openVideo,
@@ -97,7 +98,6 @@ public final class MainActivity extends Activity {
         for (View panel : new View[]{dock, maps, media}) panel.setLayoutDirection(View.LAYOUT_DIRECTION_LOCALE);
         screen.addView(root, new FrameLayout.LayoutParams(-1, -1));
         arrangePanels();
-        content.postDelayed(checkVariant, 1000);
         setContentView(screen);
         // Build the sheets and their tiles when the launcher is idle, not on the first tap.
         Looper.myQueue().addIdleHandler(() -> {
@@ -111,8 +111,6 @@ public final class MainActivity extends Activity {
     }
 
     private static int dockCapacity(Activity activity) {
-        // PROTOTYPE: Hug's dock fits three pins and its Apps tile between the trip and the clock.
-        if (HomeStage.Variant.of(systemProperty("debug.wend.home")) == HomeStage.Variant.FUSED_HUG) return HUG_PINS;
         DisplayMetrics real = new DisplayMetrics();
         activity.getWindowManager().getDefaultDisplay().getRealMetrics(real);
         // The launcher is landscape-only, so the dock bar spans the display's longer side.
@@ -198,21 +196,10 @@ public final class MainActivity extends Activity {
     }
     void videoOpened() { media.videoOpened(); }
 
-    /** PROTOTYPE: Home laid out another way ({@link HomeStage}), from {@code debug.wend.home}, checked each second. */
+    /** Home's layout, chosen as Wend starts, and the stage that lays it out, or null in Home's own. */
+    private HomeStage.Variant home;
     private HomeStage stage;
     private LinearLayout rootLayout;
-    private LinearLayout.LayoutParams dockBar;
-    private final Runnable checkVariant = new Runnable() {
-        @Override public void run() {
-            HomeStage.Variant wanted = HomeStage.Variant.of(systemProperty("debug.wend.home"));
-            HomeStage.Variant now = stage == null || stage.getVisibility() != View.VISIBLE ? HomeStage.Variant.NONE : stage.variant();
-            if (wanted != now) {
-                android.util.Log.i("WendHome", "Home layout " + now + " -> " + wanted);
-                arrangePanels();
-            }
-            content.postDelayed(this, 1000);
-        }
-    };
 
     private static String systemProperty(String name) {
         try {
@@ -223,27 +210,18 @@ public final class MainActivity extends Activity {
     }
 
     private void arrangePanels() {
-        HomeStage.Variant variant = HomeStage.Variant.of(systemProperty("debug.wend.home"));
-        if (variant != HomeStage.Variant.NONE) {
-            content.removeAllViews();
-            if (dock.getParent() == rootLayout) rootLayout.removeView(dock);
+        if (home != HomeStage.Variant.NONE) {
             if (stage == null) {
+                rootLayout.removeView(dock);
+                rootLayout.setVisibility(View.GONE);
                 stage = new HomeStage(this, maps, media, dock);
                 stage.grokCard.showOver(background);
                 ((FrameLayout) rootLayout.getParent()).addView(stage, new FrameLayout.LayoutParams(-1, -1));
             }
             // Its corners, as Home's own layout gives them, when Wend starts in the stage.
             maps.setInnerCorners(settings.mapSide() == LauncherSettings.MapSide.RIGHT);
-            rootLayout.setVisibility(View.GONE);
-            stage.setVisibility(View.VISIBLE);
-            stage.show(variant, settings.mapSide() == LauncherSettings.MapSide.RIGHT);
+            stage.show(home, settings.mapSide() == LauncherSettings.MapSide.RIGHT);
             return;
-        }
-        if (stage != null) {
-            stage.release();
-            stage.setVisibility(View.GONE);
-            if (dock.getParent() == null) rootLayout.addView(dock, dockBar);
-            rootLayout.setVisibility(View.VISIBLE);
         }
         content.removeAllViews();
         int percent = settings.mapWidth().percent;
@@ -279,7 +257,8 @@ public final class MainActivity extends Activity {
             @Override public void onDockChanged(DockPins pins) { dock.setPins(pins); }
             @Override public void onMusicAppChanged() { media.onMusicAppChanged(); }
         };
-        return new SettingsSheet(this, backdrop, AppCatalog.get(this), settings, dockCapacity, host);
+        return new SettingsSheet(this, backdrop, AppCatalog.get(this), settings, dockCapacity,
+                home == HomeStage.Variant.FUSED_HUG, host);
     }
 
     @Override protected void onStart() {

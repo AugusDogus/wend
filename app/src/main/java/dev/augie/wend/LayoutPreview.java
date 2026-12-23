@@ -19,7 +19,8 @@ import java.util.List;
 
 /**
  * A small drawing of the car screen: the media and map cards and the dock bar with its pinned
- * icons below them. When the map side or width changes, the map slides and resizes into place and the
+ * icons below them, or in Hug, cards as tall as the screen with the trip, the pins and the clock
+ * over the map's foot. When the map side or width changes, the map slides and resizes into place and the
  * media panel is revealed around it, so the change reads before the sheet is closed.
  * Geometry is in screen dp (853 x 480 on the PX6) and scaled to the view; it never mirrors,
  * because Left and Right are physical positions in the car.
@@ -32,7 +33,9 @@ final class LayoutPreview extends View {
     private static final float CONTENT_W = SCREEN_W - 2 * Ui.MARGIN_DP;
     /** The cards' top and bottom: inside the screen's margin, above the dock bar. */
     private static final float CARD_TOP = Ui.MARGIN_DP;
-    private static final float CARD_BOTTOM = SCREEN_H - Ui.MARGIN_DP - DockLayout.BAR_DP - Ui.CARD_GAP_DP;
+    private final float cardBottom;
+    /** Hug's trip and clock, as wide as {@link HomeStage} places them. */
+    private static final float TRIP_W = 150, CLOCK_W = 128;
     private static final float BAR_TOP = SCREEN_H - Ui.MARGIN_DP - DockLayout.BAR_DP;
     static final int MORPH_MS = 280;
     // Ease-in-out: the map travels across the screen rather than entering or leaving it.
@@ -51,8 +54,12 @@ final class LayoutPreview extends View {
     private ValueAnimator morph;
     private LinearGradient wallpaper;
 
-    LayoutPreview(Context context, LauncherSettings.MapSide side, LauncherSettings.MapWidth width) {
+    private final boolean hug;
+
+    LayoutPreview(Context context, LauncherSettings.MapSide side, LauncherSettings.MapWidth width, boolean hug) {
         super(context);
+        this.hug = hug;
+        cardBottom = SCREEN_H - Ui.MARGIN_DP - (hug ? 0 : DockLayout.BAR_DP + Ui.CARD_GAP_DP);
         this.side = target(side);
         this.share = width.percent / 100f;
         stroke.setStyle(Paint.Style.STROKE);
@@ -135,12 +142,13 @@ final class LayoutPreview extends View {
         canvas.drawRect(0, 0, getWidth(), getHeight(), fill);
         canvas.restore();
         fill.setShader(null);
-        drawDock(canvas);
+        if (!hug) drawDock(canvas);
         float mapW = mapWidth(share);
         float mapX = mapStart(side, share);
         drawMedia(canvas, CONTENT_X, mapX - Ui.CARD_GAP_DP);
         drawMedia(canvas, mapX + mapW + Ui.CARD_GAP_DP, CONTENT_X + CONTENT_W);
         drawMap(canvas, mapX, mapW, unit);
+        if (hug) drawRow(canvas, mapX + Ui.SPACE_DP, mapX + mapW - Ui.SPACE_DP);
         canvas.restore();
         stroke.setStrokeWidth(unit);
         stroke.setColor(0x33FFFFFF);
@@ -187,18 +195,53 @@ final class LayoutPreview extends View {
         canvas.drawCircle(settings, middle, 3, stroke);
     }
 
+    /** Hug's row over the map's foot: the trip, the pins with the Apps tile after them midway, the clock. */
+    private void drawRow(Canvas canvas, float start, float end) {
+        float bottom = cardBottom - Ui.SPACE_DP, top = bottom - DockLayout.BAR_DP, middle = (top + bottom) / 2;
+        glass(canvas, start, top, start + TRIP_W, bottom);
+        fill.setColor(0xFF81C995);
+        bar(canvas, start + TRIP_W / 2 - 30, middle - 15, 60, 15);
+        fill.setColor(0x80A8B9CC);
+        bar(canvas, start + TRIP_W / 2 - 46, middle + 7, 92, 8);
+        glass(canvas, end - CLOCK_W, top, end, bottom);
+        fill.setColor(0xCCF1F6FB);
+        bar(canvas, end - CLOCK_W / 2 - 26, middle - 15, 52, 15);
+        fill.setColor(0x80A8B9CC);
+        bar(canvas, end - CLOCK_W / 2 - 32, middle + 7, 64, 8);
+        int tiles = dockIcons.size() + 1;
+        float width = tiles * DockLayout.BUTTON_DP + (tiles - 1) * DockLayout.GAP_DP + 2 * Ui.SPACE_DP;
+        float left = (start + TRIP_W + end - CLOCK_W - width) / 2, x = left + Ui.SPACE_DP;
+        glass(canvas, left, top, left + width, bottom);
+        for (int i = 0; i < tiles; i++, x += DockLayout.SLOT_DP) {
+            rect.set(x, middle - DockLayout.BUTTON_DP / 2f, x + DockLayout.BUTTON_DP, middle + DockLayout.BUTTON_DP / 2f);
+            Squircle.path(rect, Ui.INNER_RADIUS_DP, Ui.INNER_RADIUS_DP, Ui.INNER_RADIUS_DP, Ui.INNER_RADIUS_DP, path);
+            if (i == dockIcons.size()) {
+                fill.setColor(0x33FFFFFF);
+                canvas.drawPath(path, fill);
+                continue;
+            }
+            canvas.save();
+            canvas.clipPath(path);
+            canvas.drawBitmap(dockIcons.get(i), null, rect, icon);
+            canvas.restore();
+        }
+    }
+
     /** The media card, its art, text and controls centered, revealed within whatever width it has. */
     private void drawMedia(Canvas canvas, float start, float end) {
         if (end - start < 1) return;
-        glass(canvas, start, CARD_TOP, end, CARD_BOTTOM);
+        glass(canvas, start, CARD_TOP, end, cardBottom);
         canvas.save();
-        canvas.clipRect(start, CARD_TOP, end, CARD_BOTTOM);
+        canvas.clipRect(start, CARD_TOP, end, cardBottom);
         // Sized for the card's settled width, so a sliding map reveals it instead of squeezing it.
         float width = (1 - share) * (CONTENT_W - Ui.CARD_GAP_DP);
         float center = start + width / 2;
         fill.setColor(0x33F1F6FB);
-        rect.set(center - 56, 60, center + 56, 172);
+        if (hug) rect.set(start + Ui.SPACE_DP, CARD_TOP + Ui.SPACE_DP, start + width - Ui.SPACE_DP, CARD_TOP + Ui.SPACE_DP + 237);
+        else rect.set(center - 56, 60, center + 56, 172);
         canvas.drawPath(Squircle.path(rect, Ui.INNER_RADIUS_DP), fill);
+        // Under the taller picture, the rest stands lower.
+        if (hug) canvas.translate(0, 80);
         fill.setColor(0xD9F1F6FB);
         bar(canvas, center - width * 0.3f, 198, width * 0.6f, 18);
         fill.setColor(0x80A8B9CC);
@@ -218,7 +261,7 @@ final class LayoutPreview extends View {
 
     private void drawMap(Canvas canvas, float x, float width, float unit) {
         // A card with continuous corners, as in the launcher.
-        rect.set(x, CARD_TOP, x + width, CARD_BOTTOM);
+        rect.set(x, CARD_TOP, x + width, cardBottom);
         Squircle.path(rect, Ui.CARD_RADIUS_DP, Ui.CARD_RADIUS_DP, Ui.CARD_RADIUS_DP, Ui.CARD_RADIUS_DP, path);
         canvas.save();
         canvas.clipPath(path);

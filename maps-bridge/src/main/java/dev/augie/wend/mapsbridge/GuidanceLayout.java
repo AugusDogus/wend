@@ -26,7 +26,9 @@ import android.widget.TextView;
  *       height beside it, as in CarPlay and Maps' own fullscreen.
  * </ul>
  *
- * Chosen by the system property {@code debug.wend.maps.layout} ({@code compact}, {@code column}).
+ * {@link Mode#TOP} while Wend's row, which shows the trip, lies over Maps' card ({@link
+ * WendRow#overCard}), else Maps' own; the system property {@code debug.wend.maps.layout} chooses
+ * another.
  */
 final class GuidanceLayout extends View {
     /**
@@ -47,7 +49,7 @@ final class GuidanceLayout extends View {
         if ("column".equals(value)) return Mode.COLUMN;
         if ("top".equals(value)) return Mode.TOP;
         if ("bare".equals(value)) return Mode.BARE;
-        return Mode.STOCK;
+        return value.isEmpty() && WendRow.overCard() ? Mode.TOP : Mode.STOCK;
     }
 
     /** Maps' views this draws from, found by {@link PanelStyle} each pass; any may be null. */

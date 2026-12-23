@@ -552,10 +552,13 @@ final class PanelStyle implements Application.ActivityLifecycleCallbacks {
     }
 
     /**
-     * PROTOTYPE: how much of the card's bottom Wend covers with its own glass (as a dock over the
-     * map), so what sits on the map's bottom edge stays above it; {@code debug.wend.maps.bottom}, in dp.
+     * How much of the card's bottom Wend covers with its row over the map, so what sits on the map's
+     * bottom edge stays above it: the row's 72 dp with 12 dp under and over it, or
+     * {@code debug.wend.maps.bottom}, in dp.
      */
-    private static int bottomInset(View root) { return inset(root, "debug.wend.maps.bottom"); }
+    private static int bottomInset(View root) { return inset(root, "debug.wend.maps.bottom", WendRow.overCard() ? ROW_DP : 0); }
+
+    private static final int ROW_DP = 96;
 
     /** The status bar's height over Maps, fullscreen; none in the card. */
     private static int topInset(View root) {
@@ -682,7 +685,7 @@ final class PanelStyle implements Application.ActivityLifecycleCallbacks {
         float clearTop = inRoot(root, guidanceLayout, guidanceLayout.topBottom());
         float clearBottom = mode == GuidanceLayout.Mode.COMPACT ? inRoot(root, guidanceLayout, guidanceLayout.bottomTop())
                 : prompt(root) != null ? sheetTop(root) : root.getHeight() - bottomInset(root);
-        Rect clear = new Rect(Float.isNaN(column) ? 0 : Math.round(column), Float.isNaN(clearTop) ? topInset(root) + inset(root, "debug.wend.maps.top")
+        Rect clear = new Rect(Float.isNaN(column) ? 0 : Math.round(column), Float.isNaN(clearTop) ? topInset(root) + inset(root, "debug.wend.maps.top", 0)
                 : Math.round(clearTop + gap), root.getWidth(), Math.round(clearBottom - gap));
         if (frame != null) {
             int[] frameAt = new int[2], rootAt = new int[2];
@@ -702,15 +705,15 @@ final class PanelStyle implements Application.ActivityLifecycleCallbacks {
         if (layout != null) layout.requestLayout();
     }
 
-    /** PROTOTYPE: an inset of the card Wend covers, from the system property {@code name}, in dp, as pixels. */
-    private static int inset(View root, String name) {
+    /** An inset of the card Wend covers, from the system property {@code name} or else {@code usual}, in dp, as pixels. */
+    private static int inset(View root, String name, int usual) {
         // Wend's glass is over the card only, not over Maps fullscreen; shrinking back into the
         // card, Maps is in it already, though still under the status bar.
         if (topInset(root) > 0 && !WindowMotion.returning()) return 0;
         try {
             String value = (String) Class.forName("android.os.SystemProperties").getMethod("get", String.class, String.class)
-                    .invoke(null, name, "0");
-            return Math.round(Integer.parseInt(value.isEmpty() ? "0" : value) * root.getResources().getDisplayMetrics().density);
+                    .invoke(null, name, "");
+            return Math.round((value.isEmpty() ? usual : Integer.parseInt(value)) * root.getResources().getDisplayMetrics().density);
         } catch (ReflectiveOperationException | RuntimeException none) {
             return 0;
         }

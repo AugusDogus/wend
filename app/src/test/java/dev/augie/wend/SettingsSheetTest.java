@@ -19,6 +19,7 @@ import org.robolectric.shadows.ShadowDialog;
 import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertFalse;
 import static org.junit.Assert.assertNotNull;
+import static org.junit.Assert.assertTrue;
 import static org.robolectric.Shadows.shadowOf;
 
 @RunWith(RobolectricTestRunner.class)
@@ -33,7 +34,7 @@ public class SettingsSheetTest {
         LauncherSettings settings = new LauncherSettings(
                 activity.getSharedPreferences(LauncherSettings.PREFERENCES, Context.MODE_PRIVATE));
         backdrop = new FrostedBackdrop(activity);
-        sheet = new SettingsSheet(activity, backdrop, TestApps.loadedCatalog(activity), settings, 5,
+        sheet = new SettingsSheet(activity, backdrop, TestApps.loadedCatalog(activity), settings, 5, false,
                 new SettingsSheet.Host() {
                     @Override public void onLayoutChanged() { layoutChanges++; }
                     @Override public void onDockChanged(DockPins pins) { }
@@ -65,12 +66,41 @@ public class SettingsSheetTest {
         assertEquals(1, layoutChanges);
     }
 
+    @Test public void inHugTheMapHasASideButNoWidthToChoose() {
+        View own = ShadowDialog.getLatestDialog().getWindow().getDecorView();
+        assertTrue("Home's own layout has both", hasText(own, "Map position") && hasText(own, "Map width"));
+        SettingsSheet hug = new SettingsSheet(activity, backdrop, TestApps.loadedCatalog(activity), new LauncherSettings(
+                activity.getSharedPreferences(LauncherSettings.PREFERENCES, Context.MODE_PRIVATE)), 3, true,
+                new SettingsSheet.Host() {
+                    @Override public void onLayoutChanged() { }
+                    @Override public void onDockChanged(DockPins pins) { }
+                    @Override public void onMusicAppChanged() { }
+                });
+        try {
+            hug.show();
+            shadowOf(Looper.getMainLooper()).idle();
+            View shown = ShadowDialog.getLatestDialog().getWindow().getDecorView();
+            assertTrue(hasText(shown, "Map position"));
+            assertFalse(hasText(shown, "Map width"));
+        } finally {
+            hug.release();
+        }
+    }
+
+    private static boolean hasText(View view, String text) {
+        if (view instanceof android.widget.TextView && text.contentEquals(((android.widget.TextView) view).getText())) return true;
+        if (!(view instanceof android.view.ViewGroup)) return false;
+        android.view.ViewGroup group = (android.view.ViewGroup) view;
+        for (int i = 0; i < group.getChildCount(); i++) if (hasText(group.getChildAt(i), text)) return true;
+        return false;
+    }
+
     @Test public void choosingAMusicAppStoresItAndRelabelsTheMediaPanel() {
         TestApps.install(activity, "com.example.player", "Player");
         LauncherSettings settings = new LauncherSettings(
                 activity.getSharedPreferences(LauncherSettings.PREFERENCES, Context.MODE_PRIVATE));
         int[] musicChanges = {0};
-        SettingsSheet musicSheet = new SettingsSheet(activity, backdrop, TestApps.loadedCatalog(activity), settings, 5,
+        SettingsSheet musicSheet = new SettingsSheet(activity, backdrop, TestApps.loadedCatalog(activity), settings, 5, false,
                 new SettingsSheet.Host() {
                     @Override public void onLayoutChanged() { }
                     @Override public void onDockChanged(DockPins pins) { }

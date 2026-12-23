@@ -64,6 +64,7 @@ final class SettingsSheet implements AppCatalog.Listener {
     private final ScrollView mainPage;
     private final View pickerPage;
     private final AppBrowser picker;
+    private final boolean hug;
     private final LayoutPreview preview;
     private final SegmentedControl<LauncherSettings.MapSide> sideControl;
     private final SegmentedControl<LauncherSettings.MapWidth> widthControl;
@@ -85,12 +86,17 @@ final class SettingsSheet implements AppCatalog.Listener {
     /** While picking, whether the chosen app becomes the music app rather than a dock pin. */
     private boolean pickingMusic;
 
+    /**
+     * @param hug whether Home is laid out as Hug, whose map keeps one width: its row of the trip, the
+     *     dock and the clock needs it
+     */
     SettingsSheet(Activity activity, FrostedBackdrop backdrop, AppCatalog catalog, LauncherSettings settings,
-            int dockCapacity, Host host) {
+            int dockCapacity, boolean hug, Host host) {
         this.activity = activity;
         this.catalog = catalog;
         this.settings = settings;
         this.dockCapacity = dockCapacity;
+        this.hug = hug;
         this.host = host;
         pins = settings.dockPins(dockCapacity);
         picker = new AppBrowser(activity, catalog, AppCatalog::canPin,
@@ -110,7 +116,7 @@ final class SettingsSheet implements AppCatalog.Listener {
         column.setPadding(0, 0, 0, Ui.dp(activity, 8));
         LauncherSettings.MapSide side = settings.mapSide();
         LauncherSettings.MapWidth width = settings.mapWidth();
-        preview = new LayoutPreview(activity, side, width);
+        preview = new LayoutPreview(activity, side, shownWidth(), hug);
         sideControl = new SegmentedControl<>(activity, Arrays.asList(
                 new SegmentedControl.Option<>(LauncherSettings.MapSide.LEFT,
                         activity.getString(R.string.settings_left)),
@@ -247,7 +253,7 @@ final class SettingsSheet implements AppCatalog.Listener {
         updateMusicRow();
         sideControl.select(settings.mapSide());
         widthControl.select(settings.mapWidth());
-        preview.show(settings.mapSide(), settings.mapWidth());
+        preview.show(settings.mapSide(), shownWidth());
         floatingVideo.setChecked(settings.floatingVideo());
         floatingMaps.setChecked(settings.floatingMaps());
         resumeGuidance.setChecked(settings.resumeGuidance());
@@ -270,9 +276,11 @@ final class SettingsSheet implements AppCatalog.Listener {
 
     private void chooseSide(LauncherSettings.MapSide side) {
         settings.setMapSide(side);
-        preview.show(side, settings.mapWidth());
+        preview.show(side, shownWidth());
         scheduleLayout();
     }
+
+    private LauncherSettings.MapWidth shownWidth() { return hug ? LauncherSettings.MapWidth.MORE_MAP : settings.mapWidth(); }
 
     private void chooseWidth(LauncherSettings.MapWidth width) {
         settings.setMapWidth(width);
@@ -452,9 +460,11 @@ final class SettingsSheet implements AppCatalog.Listener {
         choices.setOrientation(LinearLayout.VERTICAL);
         choices.addView(rows.choiceRow(R.string.settings_map_position, sideControl, CONTROL_DP),
                 new LinearLayout.LayoutParams(-1, 0, 1));
-        choices.addView(rows.divider(), new LinearLayout.LayoutParams(-1, 1));
-        choices.addView(rows.choiceRow(R.string.settings_map_width, widthControl, CONTROL_DP),
-                new LinearLayout.LayoutParams(-1, 0, 1));
+        if (!hug) {
+            choices.addView(rows.divider(), new LinearLayout.LayoutParams(-1, 1));
+            choices.addView(rows.choiceRow(R.string.settings_map_width, widthControl, CONTROL_DP),
+                    new LinearLayout.LayoutParams(-1, 0, 1));
+        }
         // Two 64 dp rows beside the drawing.
         LinearLayout.LayoutParams choicesLayout = new LinearLayout.LayoutParams(0,
                 Ui.dp(activity, 2 * SettingsRows.ROW_DP), 1);

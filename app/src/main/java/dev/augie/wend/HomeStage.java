@@ -8,11 +8,10 @@ import android.view.View;
 import android.view.ViewGroup;
 
 /**
- * PROTOTYPE: Home laid out another way, to give Maps more of the screen. The real Maps card, media
- * panel and dock move into this stage, which places them, with smaller pieces (a mini player,
- * Wend's own guidance cards), at rectangles chosen by {@link Variant}. Chosen by the system property
- * {@code debug.wend.home}; the Maps bridge's {@code debug.wend.maps.layout} says what Maps keeps of
- * its own guidance.
+ * Home with Maps the full height of the screen: the real Maps card, media panel and dock in this
+ * stage, which places them, with smaller pieces (Wend's own guidance cards, a clock), at rectangles
+ * chosen by {@link Variant}. {@link Variant#FUSED_HUG} is Wend's own layout with the Maps bridge
+ * ({@link #variant(Context, String)}); the others are prototypes, for {@code debug.wend.home}.
  */
 @SuppressLint("ViewConstructor")
 final class HomeStage extends ViewGroup implements MapsGuidance.SheetListener, MapsRow.Listener, GrokCalls.Listener {
@@ -22,6 +21,27 @@ final class HomeStage extends ViewGroup implements MapsGuidance.SheetListener, M
         static Variant of(String name) {
             for (Variant variant : values()) if (variant.name().equalsIgnoreCase(name)) return variant;
             return NONE;
+        }
+    }
+
+    private static final String MAPS_BRIDGE = "dev.augie.wend.mapsbridge";
+
+    /**
+     * The layout Home starts with: Hug where the Maps bridge is installed, else {@link Variant#NONE},
+     * Home's own with the dock bar under the cards. Hug's row lies over the foot of Maps' card and
+     * shows the trip, both of which need the bridge: without it the row would cover Maps' trip sheet,
+     * with the arrival time and the button that ends the route.
+     *
+     * @param asked a prototype's name ({@code none} for Home's own), or empty
+     */
+    static Variant variant(Context context, String asked) {
+        if (!asked.isEmpty()) return Variant.of(asked);
+        if (BuildConfig.WINDOWED_MAPS) return Variant.NONE;
+        try {
+            context.getPackageManager().getPackageInfo(MAPS_BRIDGE, 0);
+            return Variant.FUSED_HUG;
+        } catch (android.content.pm.PackageManager.NameNotFoundException none) {
+            return Variant.NONE;
         }
     }
 
@@ -127,8 +147,6 @@ final class HomeStage extends ViewGroup implements MapsGuidance.SheetListener, M
             requestLayout();
         };
     }
-
-    Variant variant() { return variant; }
 
     @Override protected void onAttachedToWindow() {
         super.onAttachedToWindow();
@@ -282,21 +300,6 @@ final class HomeStage extends ViewGroup implements MapsGuidance.SheetListener, M
         }
         guidanceChanged();
         requestLayout();
-    }
-
-    /** Takes the real panels back out, for Home's own layout. */
-    void release() {
-        placed.clear();
-        MapsRow.clear(getContext());
-        tellGlass();
-        dockView.shape(Dock.Shape.BAR);
-        for (java.util.Map.Entry<View, android.graphics.drawable.Drawable> entry : backgrounds.entrySet()) {
-            entry.getKey().setBackground(entry.getValue());
-        }
-        for (View panel : new View[]{maps, media, dock}) {
-            panel.setVisibility(VISIBLE);
-            if (panel.getParent() == this) removeView(panel);
-        }
     }
 
     private void guidanceChanged() {

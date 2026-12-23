@@ -192,8 +192,12 @@ final class WendRow extends FrameLayout {
         reporter.askWend("rowAsk", answer -> main.post(() -> told(answer)));
     }
 
+    /** Whether Wend's Home is Hug: its row, with the trip in it, lies over the foot of Maps' card. Main thread. */
+    static boolean overCard() { return told != null; }
+
     /** Wend told its row (or that it holds none): placed again, from Wend's code as installed now. */
     private static void told(Bundle extras) {
+        boolean was = overCard();
         told = Told.from(extras);
         watch(extras == null ? null : extras.getBinder("alive"));
         // Wend may have started again, knowing nothing of this: it hears again who draws.
@@ -215,6 +219,8 @@ final class WendRow extends FrameLayout {
         View at = root.get();
         Activity activity = mapsActivity.get();
         if (at != null && activity != null) attach(activity, at);
+        // Maps' guidance is laid out for the card with the row, or without.
+        if (at != null && was != overCard()) at.requestLayout();
     }
 
     /** Watches Wend's process through a binder of its own, to hide the row the moment it dies. */
