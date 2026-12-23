@@ -156,25 +156,25 @@ final class EmbeddedVideo extends FrameLayout {
     }
 
     private void returnToCard() {
-        freshenStill();
+        if (window.active()) freshenStill();
         // Once Wend's window can show the card again.
         if (playerLifecycle != null) playerLifecycle.whenHostReady(window::collapse);
         else window.collapse();
     }
 
     /**
-     * The card's cover shows for one frame as the video lands in it, before Wend's window draws
-     * without it. Recorded at Home, that frame was the still kept from before the video left its
-     * card: another scene, flashed. It now is what the video shows as it starts back.
+     * The card's cover shows as the video leaves its card, and for one frame as it lands in it,
+     * before Wend's window draws without it. The still kept while it played is up to two seconds
+     * old, often another scene, which flashed. It now is what the video shows as it starts to move.
      */
     private void freshenStill() {
-        if (!window.active() || playerSurface == null || previousBounds == null) return;
+        if (playerSurface == null || previousBounds == null) return;
         RectF video = source(previousBounds);
         try {
             cover.keep(playerSurface.still(new Rect(Math.round(video.left), Math.round(video.top),
                     Math.round(video.right), Math.round(video.bottom))));
         } catch (ReflectiveOperationException | RuntimeException error) {
-            Log.w("WendVideo", "Could not take a still of the video as it returns to its card; the card may"
+            Log.w("WendVideo", "Could not take a still of the video as it leaves or returns to its card; the card may"
                     + " show its older still for a frame", error);
         }
     }
@@ -220,6 +220,7 @@ final class EmbeddedVideo extends FrameLayout {
         if (state != State.SHOWN || playerSurface == null || previousBounds == null
                 || presentation != VideoCardState.PLAYING || !hostActive) return false;
         cancelPreparation();
+        freshenStill();
         window.open(this, playerSurface, source(previousBounds), displaySize, open,
                 this::presentationRestored, reached);
         if (window.active()) {
@@ -270,6 +271,7 @@ final class EmbeddedVideo extends FrameLayout {
             return null;
         }
         cancelPreparation();
+        freshenStill();
         // Before Wend stops: its hidden window must not power off the playing display.
         playerLifecycle.presentElsewhere();
         try {
