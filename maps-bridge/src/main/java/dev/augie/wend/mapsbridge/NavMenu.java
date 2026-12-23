@@ -39,6 +39,8 @@ final class NavMenu extends View {
     private static final long OPEN_MS = 300, CLOSE_MS = 220, IDLE_MS = 5000;
     /** The report panel: its cells at most this big, in dp, and how long Maps' sheet may take to come. */
     private static final int CELL_WIDTH_DP = 104, CELL_HEIGHT_DP = 80, ICON_DP = 32, MAX_COLUMNS = 5;
+    /** Two frames this close are steady ones, and the longest the panel waits for them. */
+    private static final long STEADY_NS = 25_000_000, STEADY_WAIT_NS = 300_000_000;
     private static final long REPORT_OPEN_MS = 380, REPORT_CLOSE_MS = 260, PAGE_MS = 260, SHEET_WAIT_MS = 1500;
 
     enum Choice { SEARCH, REPORT, SOUND }
@@ -94,6 +96,35 @@ final class NavMenu extends View {
     /** A picture of Maps' trip sheet, drawn where it was while Maps has it away; null for none. */
     private android.graphics.Bitmap standIn;
     private float standX, standY;
+    /** The panel's motion that waits for steady frames, or null; when it began to, and the last frame, in ns of the frame clock (0 before the first). */
+    private Runnable waiting;
+    private long waitingSince, lastFrame;
+    private final android.view.Choreographer.FrameCallback steady = new android.view.Choreographer.FrameCallback() {
+        @Override public void doFrame(long now) {
+            if (waiting == null) return;
+            if (waitingSince == 0) waitingSince = now;
+            else if (now - lastFrame < STEADY_NS || now - waitingSince > STEADY_WAIT_NS) {
+                Runnable motion = waiting;
+                waiting = null;
+                motion.run();
+                return;
+            }
+            lastFrame = now;
+            android.view.Choreographer.getInstance().postFrameCallback(this);
+        }
+    };
+
+    /**
+     * Starts {@code motion} once frames come steadily: Maps lays its whole sheet out as it opens
+     * and closes, which takes several frames' time, and a motion begun before that stuck, then jumped.
+     */
+    private void whenSteady(Runnable motion) {
+        waiting = motion;
+        waitingSince = 0;
+        android.view.Choreographer.getInstance().removeFrameCallback(steady);
+        android.view.Choreographer.getInstance().postFrameCallback(steady);
+    }
+
     private final Runnable sheetLate = () -> {
         if (report == Report.WAITING) endReport();
     };
@@ -181,7 +212,7 @@ final class NavMenu extends View {
             tiles = now;
             leaving = new ArrayList<>();
             paged = 1;
-            animate(reportMotion, grown, 1, REPORT_OPEN_MS, new PathInterpolator(.32f, .72f, 0, 1));
+            whenSteady(() -> animate(reportMotion, grown, 1, REPORT_OPEN_MS, new PathInterpolator(.32f, .72f, 0, 1)));
             return;
         }
         panel(pageFrom);
@@ -197,8 +228,10 @@ final class NavMenu extends View {
         report = Report.NONE;
         dismiss = null;
         pressed = NONE;
-        setOpen(false);
-        animate(reportMotion, grown, 0, REPORT_CLOSE_MS, new PathInterpolator(.4f, 0, .2f, 1));
+        whenSteady(() -> {
+            setOpen(false);
+            animate(reportMotion, grown, 0, REPORT_CLOSE_MS, new PathInterpolator(.4f, 0, .2f, 1));
+        });
     }
 
     void setOpen(boolean wanted) {
@@ -236,6 +269,7 @@ final class NavMenu extends View {
     /** Closes at once, as when guidance ends. */
     void reset() {
         standIn = null;
+        waiting = null;
         removeCallbacks(closeIdle);
         removeCallbacks(sheetLate);
         motion.cancel();
