@@ -23,7 +23,7 @@
     <!-- Wend's MCP server for agents (AgentServer); it listens on the loopback interface only. -->
     <uses-permission android:name="android.permission.INTERNET" />
     <application android:label="Wend" android:theme="@style/AppTheme"
-        android:icon="@drawable/ic_launcher" android:allowBackup="false"
+        android:icon="@mipmap/ic_launcher" android:allowBackup="false"
         android:supportsRtl="true">
         <activity android:name=".MainActivity" android:exported="true"
             android:launchMode="singleTask" android:screenOrientation="landscape"
